@@ -1,6 +1,6 @@
 # 🛠️ WinForge
 
-> 🚀 **A solução completa e definitiva para pós-formatação no Windows:** instale 45 programas essenciais em lote (incluindo Roblox e a Suíte ArtCraft), explore o submenu dedicado com todos os 17 apps open-source da Suíte ArtCraft (`storytold`), aplique perfis automatizados, desinstale softwares com limpeza segura e otimize seu sistema em segundos.
+> 🚀 **A solução completa e definitiva para pós-formatação no Windows:** instale 74 programas em lote (apps essenciais, IAs como Antigravity/Claude/ChatGPT, IDEs, Roblox, Lightshot, IPTVnator e Suíte ArtCraft), explore o submenu dedicado da Suíte ArtCraft (`storytold`), aplique perfis automatizados, desinstale softwares com limpeza segura e otimize seu sistema em segundos.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11">
@@ -33,11 +33,11 @@ irm bit.ly/winforge | iex
                                WINFORGE
                  Desenvolvido por Glaycon Oliveira
                     https://glaycon.github.io
-                               v2.1.2
+                               v2.2.0
 ======================================================================
 
   --- 1. PROGRAMAS & DRIVERS ---
-  [1]  Programas Essenciais (Apps, Roblox, Suite ArtCraft)
+  [1]  Todos os Programas (Apps, IA, Dev, Jogos, ArtCraft)
   [2]  Atualizar Drivers pelo Windows Update
   [3]  Instalar Driver Booster
   [15] Suite ArtCraft (17 Apps Open Source - storytold)
@@ -67,7 +67,7 @@ irm bit.ly/winforge | iex
 
 ## 🔥 Principais Recursos
 
-- 📦 **45 Programas Essenciais + Roblox + Suíte ArtCraft:** Catálogo em 2 colunas organizadas por 8 categorias com seleção múltipla (`1,5,9-13`), detecção de apps já instalados (`[■]`), AnyDesk fixado na `v9.0.17` e presets salvos (`WinForge-Preset.json`).
+- 📦 **74 Programas Organizados em 12 Categorias:** Seleção múltipla (`1,5,9-13`), filtro rápido (`F` por nome, categoria ou descrição), detecção de apps já instalados (`[■]`), AnyDesk fixado na `v9.0.17` e presets salvos (`WinForge-Preset.json`).
 - 🎨 **Suíte ArtCraft Completa (`[15]`):** Todos os 17 aplicativos open-source da organização [`storytold`](https://github.com/storytold) (ArtCraft Launcher, PhotoCraft, LightCraft, VectorCraft, DesignCraft, FilmCraft, EffectCraft, SoundCraft, PdfCraft, WordCraft, GridCraft, DeckCraft, CadCraft, MaterialCraft, TextureCraft, Craft Anything e ArtCraft Engine).
 - 🛡️ **Motor Resiliente com Auto-Cura:** Validação automática do `winget` (instala via `aka.ms/getwinget` em Windows limpo se necessário), atualização de fontes, fallback direto/página oficial e log detalhado em `%TEMP%\WinForge\winforge.log`.
 - 🗑️ **Desinstalador Inteligente e Seguro:** Paginação, ordenação por **Nome**, **Data**, **Tamanho** e **Último Uso** (Prefetch), proteção contra exclusão de pastas compartilhadas (`Microsoft`, `Adobe`, etc.) e confirmação explícita antes de apagar resíduos.

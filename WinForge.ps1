@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.1.2
+    2.2.0
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.1.2"
+$Script:WinForgeVersion = "v2.2.0"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -64,13 +64,13 @@ if (-not $TestMode) {
             $rawUI = $Host.UI.RawUI
             $rawUI.WindowTitle = "WINFORGE $Script:WinForgeVersion - Glaycon Oliveira"
             $buf = $rawUI.BufferSize
-            if ($buf.Width -lt 94)   { $buf.Width = 94 }
-            if ($buf.Height -lt 400) { $buf.Height = 400 }
+            if ($buf.Width -lt 100)  { $buf.Width = 100 }
+            if ($buf.Height -lt 500) { $buf.Height = 500 }
             $rawUI.BufferSize = $buf
 
             $win = $rawUI.WindowSize
-            if ($win.Width -lt 94)  { $win.Width = 94 }
-            if ($win.Height -lt 44) { $win.Height = 44 }
+            if ($win.Width -lt 100) { $win.Width = 100 }
+            if ($win.Height -lt 46) { $win.Height = 46 }
             $rawUI.WindowSize = $win
         }
     } catch { }
@@ -211,7 +211,7 @@ function Show-Menu {
     Show-Header
     Write-Host ""
     Write-Host "    --- 1. PROGRAMAS & DRIVERS ---" -ForegroundColor Magenta
-    Write-Host "    [1]  Programas Essenciais (Apps, Roblox, Suite ArtCraft)" -ForegroundColor White
+    Write-Host "    [1]  Todos os Programas (Apps, IA, Dev, Jogos, ArtCraft)" -ForegroundColor White
     Write-Host "    [2]  Atualizar Drivers pelo Windows Update" -ForegroundColor White
     Write-Host "    [3]  Instalar Driver Booster - 5FE72-E7316-160EB-F0A4D" -ForegroundColor White
     Write-Host "    [15] Suite ArtCraft (17 Apps Open Source - storytold)" -ForegroundColor White
@@ -676,6 +676,45 @@ function Get-DefaultProgramCatalog {
         [PSCustomObject]@{ Id=43; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="WordCraft (Texto)";       WingetId="ArtCraft.WordCraft";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/wordcraft/releases"; MatchPattern="WordCraft" }
         [PSCustomObject]@{ Id=44; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="GridCraft (Planilhas)";   WingetId="ArtCraft.GridCraft";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/gridcraft/releases"; MatchPattern="GridCraft" }
         [PSCustomObject]@{ Id=45; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="CadCraft (CAD)";          WingetId="ArtCraft.CadCraft";             Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/cadcraft/releases"; MatchPattern="CadCraft" }
+
+        # --- IA & ASSISTENTES ---
+        [PSCustomObject]@{ Id=46; Category="IA & ASSISTENTES";               Name="Antigravity (Agente IA)"; WingetId="Google.Antigravity";             Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://antigravity.google/";               MatchPattern="Antigravity"; Description="IDE e agente de IA do Google para codar e automatizar" }
+        [PSCustomObject]@{ Id=47; Category="IA & ASSISTENTES";               Name="Claude (IA Anthropic)";   WingetId="Anthropic.Claude";               Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://claude.ai/download";                MatchPattern="Claude";      Description="App desktop oficial da IA Claude" }
+        [PSCustomObject]@{ Id=48; Category="IA & ASSISTENTES";               Name="ChatGPT (IA OpenAI)";     WingetId="OpenAI.ChatGPT";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://openai.com/chatgpt/download/";      MatchPattern="ChatGPT";     Description="App desktop oficial do ChatGPT" }
+        [PSCustomObject]@{ Id=49; Category="IA & ASSISTENTES";               Name="Ollama (IA Local)";       WingetId="Ollama.Ollama";                  Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://ollama.com/download";               MatchPattern="Ollama";      Description="Roda modelos de IA offline direto no seu PC" }
+
+        # --- DESENVOLVIMENTO & IDES ---
+        [PSCustomObject]@{ Id=50; Category="DESENVOLVIMENTO & IDES";         Name="VS Code (Editor)";        WingetId="Microsoft.VisualStudioCode";     Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://code.visualstudio.com/";            MatchPattern="Visual Studio Code"; Description="Editor de codigo leve da Microsoft" }
+        [PSCustomObject]@{ Id=51; Category="DESENVOLVIMENTO & IDES";         Name="Cursor (IDE com IA)";     WingetId="Anysphere.Cursor";               Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.cursor.com/";                 MatchPattern="Cursor";      Description="Editor baseado no VS Code com IA integrada" }
+        [PSCustomObject]@{ Id=52; Category="DESENVOLVIMENTO & IDES";         Name="Visual Studio 2026 Comm."; WingetId="Microsoft.VisualStudio.Community"; Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://visualstudio.microsoft.com/";      MatchPattern="Visual Studio Community 2026|Visual Studio 2026"; Description="IDE completa da Microsoft (versao 2026)" }
+        [PSCustomObject]@{ Id=53; Category="DESENVOLVIMENTO & IDES";         Name="Visual Studio 2022 Comm."; WingetId="Microsoft.VisualStudio.2022.Community"; Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://visualstudio.microsoft.com/"; MatchPattern="Visual Studio Community 2022|Visual Studio 2022"; Description="IDE completa da Microsoft (versao 2022)" }
+        [PSCustomObject]@{ Id=54; Category="DESENVOLVIMENTO & IDES";         Name="Android Studio (Apps)";   WingetId="Google.AndroidStudio";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://developer.android.com/studio";      MatchPattern="Android Studio"; Description="IDE oficial do Google para criar apps Android" }
+        [PSCustomObject]@{ Id=55; Category="DESENVOLVIMENTO & IDES";         Name="Git (Controle Versao)";   WingetId="Git.Git";                        Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://git-scm.com/downloads";             MatchPattern="^Git";        Description="Sistema de controle de versoes" }
+        [PSCustomObject]@{ Id=56; Category="DESENVOLVIMENTO & IDES";         Name="Python 3.12";             WingetId="Python.Python.3.12";             Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.python.org/downloads/";         MatchPattern="Python 3\.12"; Description="Interpretador da linguagem Python" }
+        [PSCustomObject]@{ Id=57; Category="DESENVOLVIMENTO & IDES";         Name="Node.js LTS";             WingetId="OpenJS.NodeJS.LTS";              Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://nodejs.org/";                       MatchPattern="Node\.js";     Description="Ambiente JavaScript no servidor" }
+        [PSCustomObject]@{ Id=58; Category="DESENVOLVIMENTO & IDES";         Name="Docker Desktop";          WingetId="Docker.DockerDesktop";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.docker.com/products/docker-desktop/"; MatchPattern="Docker Desktop"; Description="Gerenciador de containers" }
+
+        # --- PRODUTIVIDADE, PRINTS & DESIGN ---
+        [PSCustomObject]@{ Id=59; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="Canva (Design Online)";   WingetId="Canva.Canva";                    Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.canva.com/download/windows/";   MatchPattern="Canva";       Description="Criacao de artes, posts e apresentacoes" }
+        [PSCustomObject]@{ Id=60; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="Figma (UI Design)";       WingetId="Figma.Figma";                    Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.figma.com/downloads/";          MatchPattern="Figma";       Description="Design de interfaces e prototipos" }
+        [PSCustomObject]@{ Id=61; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="Lightshot (Print Folha)"; WingetId="Skillbrains.Lightshot";          Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://app.prntscr.com/";                  MatchPattern="Lightshot";   Description="Print rapido leve com icone da folhinha/pena" }
+        [PSCustomObject]@{ Id=62; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="ShareX (Print e Video)";  WingetId="ShareX.ShareX";                  Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://getsharex.com/";                    MatchPattern="ShareX";      Description="Captura de tela avancada, GIF e gravacao" }
+        [PSCustomObject]@{ Id=63; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="Notion (Notas/Projetos)"; WingetId="Notion.Notion";                  Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.notion.so/desktop";             MatchPattern="Notion";      Description="Organizacao de notas, tarefas e projetos" }
+        [PSCustomObject]@{ Id=64; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="Obsidian (Notas Locais)"; WingetId="Obsidian.Obsidian";              Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://obsidian.md/download";              MatchPattern="Obsidian";    Description="Bloco de notas avancado em Markdown offline" }
+        [PSCustomObject]@{ Id=65; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="Bitwarden (Senhas)";      WingetId="Bitwarden.Bitwarden";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://bitwarden.com/download/";           MatchPattern="Bitwarden";   Description="Cofre seguro e gratuito de senhas" }
+        [PSCustomObject]@{ Id=66; Category="PRODUTIVIDADE, PRINTS & DESIGN"; Name="LocalSend (Enviar Wi-Fi)"; WingetId="LocalSend.LocalSend";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://localsend.org/download";            MatchPattern="LocalSend";   Description="Envia arquivos entre PC e celular pelo Wi-Fi" }
+
+        # --- STREAMING, VIDEO & TORRENT ---
+        [PSCustomObject]@{ Id=67; Category="STREAMING, VIDEO & TORRENT";     Name="IPTVnator (Player IPTV)"; WingetId="4gray.iptvnator";                Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/4gray/iptvnator/releases"; MatchPattern="IPTVnator";   Description="Reprodutor de listas M3U/IPTV gratuito" }
+        [PSCustomObject]@{ Id=68; Category="STREAMING, VIDEO & TORRENT";     Name="Stremio (Filmes/Series)"; WingetId="Stremio.Stremio";                Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.stremio.com/downloads";         MatchPattern="Stremio";     Description="Central de streaming e catalogo com addons" }
+        [PSCustomObject]@{ Id=69; Category="STREAMING, VIDEO & TORRENT";     Name="Audacity (Editor Audio)"; WingetId="Audacity.Audacity";              Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.audacityteam.org/download/";    MatchPattern="Audacity";    Description="Gravador e editor gratuito de audio" }
+        [PSCustomObject]@{ Id=70; Category="STREAMING, VIDEO & TORRENT";     Name="HandBrake (Conv. Video)"; WingetId="HandBrake.HandBrake";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://handbrake.fr/downloads.php";        MatchPattern="HandBrake";   Description="Conversor e compressor de videos MP4/MKV" }
+        [PSCustomObject]@{ Id=71; Category="STREAMING, VIDEO & TORRENT";     Name="qBittorrent (Torrents)";  WingetId="qBittorrent.qBittorrent";        Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.qbittorrent.org/download";      MatchPattern="qBittorrent"; Description="Cliente torrent limpo, leve e sem anuncios" }
+
+        # --- SISTEMA & MANUTENCAO EXTRA ---
+        [PSCustomObject]@{ Id=72; Category="SISTEMA & MANUTENCAO EXTRA";     Name="Rufus (Pendrive Boot)";   WingetId="Rufus.Rufus";                    Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://rufus.ie/pt_BR/";                   MatchPattern="Rufus";       Description="Cria pendrives bootaveis de Windows/Linux" }
+        [PSCustomObject]@{ Id=73; Category="SISTEMA & MANUTENCAO EXTRA";     Name="WizTree (Analisa Disco)"; WingetId="AntibodySoftware.WizTree";       Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://diskanalyzer.com/download";         MatchPattern="WizTree";     Description="Mostra o que ocupa espaco no HD/SSD em segundos" }
+        [PSCustomObject]@{ Id=74; Category="SISTEMA & MANUTENCAO EXTRA";     Name="BleachBit (Limpeza PC)";  WingetId="BleachBit.BleachBit";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.bleachbit.org/download";        MatchPattern="BleachBit";   Description="Limpeza profunda de cache e temporarios" }
     )
 }
 
@@ -790,16 +829,20 @@ function Get-CatalogInstalledMap {
 
 function Show-ProgramSelectionMenu {
     param(
-        [string]$MenuTitle = "PROGRAMAS ESSENCIAIS",
+        [string]$MenuTitle = "TODOS OS PROGRAMAS",
         [array]$Catalog,
         [System.Collections.Generic.HashSet[int]]$Selected,
-        [hashtable]$InstalledMap
+        [hashtable]$InstalledMap,
+        [string]$Filter = ""
     )
 
     Show-Header
     Write-Host ""
     Write-Host "  $MenuTitle  -  Marque por numero, lista (1,5,9) ou faixa (1-4)" -ForegroundColor Cyan
-    Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
+    if ($Filter) {
+        Write-Host "  Filtro ativo: '$Filter'  (digite F e Enter vazio ou L para limpar)" -ForegroundColor Yellow
+    }
+    Write-Host "  ================================================================================================" -ForegroundColor DarkGray
 
     $installedSquare = [char]0x25A0
 
@@ -811,8 +854,8 @@ function Show-ProgramSelectionMenu {
         $color  = if ($isSel) { "Green" } elseif ($isInst) { "DarkGreen" } else { "White" }
         $idStr  = $Item.Id.ToString().PadLeft(2)
         $label  = $Item.Name
-        if ($label.Length -gt 28) { $label = $label.Substring(0,28) }
-        $nameCol = $label.PadRight(29)
+        if ($label.Length -gt 32) { $label = $label.Substring(0,32) }
+        $nameCol = $label.PadRight(33)
 
         Write-Host "    $box "  -NoNewline -ForegroundColor $color
         Write-Host "($idStr)" -NoNewline -ForegroundColor DarkGray
@@ -823,29 +866,35 @@ function Show-ProgramSelectionMenu {
         }
     }
 
-    $grouped = $Catalog | Group-Object Category
-    foreach ($group in $grouped) {
-        $catName = " $($(([string]$group.Name).Trim())) "
-        $padLen  = [math]::Max(0, 88 - $catName.Length - 2)
-        $line    = [string]::new([char]0x2500, $padLen)
+    if ($Catalog.Count -eq 0) {
+        Write-Host ""
+        Write-Host "  Nenhum programa encontrado para o filtro '$Filter'." -ForegroundColor DarkYellow
+        Write-Host ""
+    } else {
+        $grouped = $Catalog | Group-Object Category
+        foreach ($group in $grouped) {
+            $catName = " $($(([string]$group.Name).Trim())) "
+            $padLen  = [math]::Max(0, 94 - $catName.Length - 2)
+            $line    = [string]::new([char]0x2500, $padLen)
 
-        Write-Host "  " -NoNewline
-        Write-Host $catName -NoNewline -ForegroundColor Magenta
-        Write-Host $line -ForegroundColor DarkGray
+            Write-Host "  " -NoNewline
+            Write-Host $catName -NoNewline -ForegroundColor Cyan
+            Write-Host $line -ForegroundColor DarkGray
 
-        $items = $group.Group
-        for ($i = 0; $i -lt $items.Count; $i += 2) {
-            $left  = $items[$i]
-            $right = if (($i + 1) -lt $items.Count) { $items[$i+1] } else { $null }
+            $items = $group.Group
+            for ($i = 0; $i -lt $items.Count; $i += 2) {
+                $left  = $items[$i]
+                $right = if (($i + 1) -lt $items.Count) { $items[$i+1] } else { $null }
 
-            Write-CatalogCell -Item $left -TrailingNewline:($null -eq $right)
-            if ($right) {
-                Write-CatalogCell -Item $right -TrailingNewline:$true
+                Write-CatalogCell -Item $left -TrailingNewline:($null -eq $right)
+                if ($right) {
+                    Write-CatalogCell -Item $right -TrailingNewline:$true
+                }
             }
         }
     }
 
-    Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
+    Write-Host "  ================================================================================================" -ForegroundColor DarkGray
     Write-Host "  Legenda: " -NoNewline -ForegroundColor DarkGray
     Write-Host "[$installedSquare] = Ja instalado no PC" -NoNewline -ForegroundColor DarkGreen
     Write-Host "   |   " -NoNewline -ForegroundColor DarkGray
@@ -862,12 +911,14 @@ function Show-ProgramSelectionMenu {
     Write-Host "  " -NoNewline
     Write-Host " NUM/FAIXA " -NoNewline -BackgroundColor DarkCyan    -ForegroundColor Black
     Write-Host " Marcar  " -NoNewline -ForegroundColor Cyan
+    Write-Host " F " -NoNewline -BackgroundColor DarkCyan    -ForegroundColor White
+    Write-Host " Filtrar  " -NoNewline -ForegroundColor Cyan
     Write-Host " A " -NoNewline -BackgroundColor DarkYellow  -ForegroundColor Black
     Write-Host " Todos  " -NoNewline -ForegroundColor Yellow
     Write-Host " D " -NoNewline -BackgroundColor DarkGreen   -ForegroundColor Black
     Write-Host " Limpar  " -NoNewline -ForegroundColor Green
     Write-Host " S/C " -NoNewline -BackgroundColor DarkBlue   -ForegroundColor White
-    Write-Host " Salvar/Carregar  " -NoNewline -ForegroundColor Blue
+    Write-Host " Preset  " -NoNewline -ForegroundColor Blue
     Write-Host " I " -NoNewline -BackgroundColor DarkMagenta -ForegroundColor White
     Write-Host " Instalar  " -NoNewline -ForegroundColor Magenta
     Write-Host " 0 " -NoNewline -BackgroundColor DarkRed     -ForegroundColor White
@@ -888,16 +939,37 @@ function Start-CatalogSelectionMenu {
     $selected     = [System.Collections.Generic.HashSet[int]]::new()
     $installedMap = Get-CatalogInstalledMap -Catalog $Catalog
     $validIds     = @($Catalog | ForEach-Object { $_.Id })
+    $filter       = ""
 
     while ($true) {
-        Show-ProgramSelectionMenu -MenuTitle $MenuTitle -Catalog $Catalog -Selected $selected -InstalledMap $installedMap
-        $choice = (Read-Host "  Opcao (ex: 1,9,28 ou 1-4)").Trim().ToUpper()
+        $displayCatalog = if ($filter) {
+            $rx = [regex]::Escape($filter)
+            @($Catalog | Where-Object {
+                $_.Name -match $rx -or
+                $_.Category -match $rx -or
+                ($_.Description -and $_.Description -match $rx)
+            })
+        } else {
+            $Catalog
+        }
+
+        Show-ProgramSelectionMenu -MenuTitle $MenuTitle -Catalog $displayCatalog -Selected $selected -InstalledMap $installedMap -Filter $filter
+        $choice = (Read-Host "  Opcao (ex: 1,9,28 | 1-4 | F filtrar)").Trim().ToUpper()
 
         switch ($choice) {
             "0" { return }
 
+            "F" {
+                Write-Host "  Digite parte do nome, categoria ou descricao (vazio limpa): " -NoNewline -ForegroundColor Yellow
+                $filter = (Read-Host "").Trim()
+            }
+
+            "L" {
+                $filter = ""
+            }
+
             "A" {
-                foreach ($p in $Catalog) { $null = $selected.Add($p.Id) }
+                foreach ($p in $displayCatalog) { $null = $selected.Add($p.Id) }
             }
 
             "D" {
@@ -1016,7 +1088,7 @@ function Start-CatalogSelectionMenu {
 
 function Install-EssentialPrograms {
     $Script:ProgramCatalog = Load-ProgramCatalog
-    Start-CatalogSelectionMenu -MenuTitle "PROGRAMAS ESSENCIAIS" -Catalog $Script:ProgramCatalog -PresetPath $Script:PresetPath
+    Start-CatalogSelectionMenu -MenuTitle "TODOS OS PROGRAMAS" -Catalog $Script:ProgramCatalog -PresetPath $Script:PresetPath
 }
 
 function Install-ArtCraftSuite {
