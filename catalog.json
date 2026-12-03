@@ -212,12 +212,12 @@
     {
         "Id":  22,
         "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
-        "Name":  "AnyDesk",
-        "WingetId":  "AnyDesk.AnyDesk",
-        "Source":  "winget",
-        "FallbackMode":  "DirectUrl",
-        "FallbackTarget":  "https://download.anydesk.com/AnyDesk.exe",
-        "FallbackArgs":  "--install \"C:\\Program Files\\AnyDesk\" --start-with-win --silent",
+        "Name":  "AnyDesk (v9.0.17)",
+        "WingetId":  "https://raw.githubusercontent.com/Glaycon/WinForge/main/assets/AnyDesk-9.0.17.exe",
+        "Source":  "direct",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://anydesk.com/pt/downloads/windows",
+        "FallbackArgs":  "--install \"C:\\Program Files (x86)\\AnyDesk\" --silent --start-with-win --create-desktop-icon --create-shortcuts",
         "MatchPattern":  "AnyDesk"
     },
     {

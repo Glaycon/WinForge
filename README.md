@@ -33,7 +33,7 @@ irm bit.ly/winforge | iex
                                WINFORGE
                  Desenvolvido por Glaycon Oliveira
                     https://glaycon.github.io
-                               v2.1.1
+                               v2.1.2
 ======================================================================
 
   --- 1. PROGRAMAS & DRIVERS ---
@@ -67,7 +67,7 @@ irm bit.ly/winforge | iex
 
 ## 🔥 Principais Recursos
 
-- 📦 **45 Programas Essenciais + Roblox + Suíte ArtCraft:** Catálogo em 2 colunas organizadas por 8 categorias com seleção múltipla (`1,5,9-13`), detecção de apps já instalados (`[+]`) e presets salvos (`WinForge-Preset.json`).
+- 📦 **45 Programas Essenciais + Roblox + Suíte ArtCraft:** Catálogo em 2 colunas organizadas por 8 categorias com seleção múltipla (`1,5,9-13`), detecção de apps já instalados (`[■]`), AnyDesk fixado na `v9.0.17` e presets salvos (`WinForge-Preset.json`).
 - 🎨 **Suíte ArtCraft Completa (`[15]`):** Todos os 17 aplicativos open-source da organização [`storytold`](https://github.com/storytold) (ArtCraft Launcher, PhotoCraft, LightCraft, VectorCraft, DesignCraft, FilmCraft, EffectCraft, SoundCraft, PdfCraft, WordCraft, GridCraft, DeckCraft, CadCraft, MaterialCraft, TextureCraft, Craft Anything e ArtCraft Engine).
 - 🛡️ **Motor Resiliente com Auto-Cura:** Validação automática do `winget` (instala via `aka.ms/getwinget` em Windows limpo se necessário), atualização de fontes, fallback direto/página oficial e log detalhado em `%TEMP%\WinForge\winforge.log`.
 - 🗑️ **Desinstalador Inteligente e Seguro:** Paginação, ordenação por **Nome**, **Data**, **Tamanho** e **Último Uso** (Prefetch), proteção contra exclusão de pastas compartilhadas (`Microsoft`, `Adobe`, etc.) e confirmação explícita antes de apagar resíduos.

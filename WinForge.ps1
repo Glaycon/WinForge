@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.1.1
+    2.1.2
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.1.1"
+$Script:WinForgeVersion = "v2.1.2"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -429,8 +429,18 @@ function Install-FromDirectUrl {
     $ext = if ($Url -match '\.msi(\?|$)') { ".msi" } else { ".exe" }
     $dlPath = Join-Path $Script:LogDir "dl_$([guid]::NewGuid().ToString('N').Substring(0,8))$ext"
     try {
-        Write-Host "  [~] Baixando instalador oficial..." -ForegroundColor Cyan
-        Invoke-WebRequest -Uri $Url -OutFile $dlPath -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
+        $localAsset = $null
+        if ($Script:SelfPath -and $Url -match '/assets/([^/?]+)$') {
+            $candidate = Join-Path (Split-Path $Script:SelfPath -Parent) "assets\$($matches[1])"
+            if (Test-Path $candidate) { $localAsset = $candidate }
+        }
+        if ($localAsset) {
+            Write-Host "  [~] Usando instalador local ($($matches[1]))..." -ForegroundColor Cyan
+            Copy-Item -Path $localAsset -Destination $dlPath -Force
+        } else {
+            Write-Host "  [~] Baixando instalador oficial..." -ForegroundColor Cyan
+            Invoke-WebRequest -Uri $Url -OutFile $dlPath -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
+        }
         Write-Host "  [~] Instalando $PackageName em modo silencioso..." -ForegroundColor Cyan
         if ($ext -eq ".msi") {
             $p = Start-Process msiexec.exe -ArgumentList "/i `"$dlPath`" /qn /norestart" -PassThru -WindowStyle Hidden -ErrorAction Stop
@@ -490,6 +500,31 @@ function Invoke-PackageInstall {
         if ($FallbackTarget) { Write-Host "  [DICA] Link oficial alternativo: $FallbackTarget" -ForegroundColor DarkYellow }
         Write-Host ""
         return [PSCustomObject]@{ Name=$PackageName; Status="Failed"; Message="Falha no download GitHub"; FallbackTarget=$FallbackTarget }
+    }
+
+    # Instalacao direta de versao especifica hospedada no repositorio ou URL fixa (ex: AnyDesk 9.0.17)
+    if ($Source -eq "direct") {
+        try {
+            $code = Install-FromDirectUrl -Url $PackageId -PackageName $PackageName -InstallerArgs $FallbackArgs
+            if ($code -in @(0, 3010, 1641)) {
+                $msg = Get-WingetErrorMessage -ExitCode $code
+                Write-Host "  " -NoNewline
+                Write-Host ([char]0x2714) -NoNewline -ForegroundColor Green
+                Write-Host " [$fullBar] 100%  $msg" -ForegroundColor Green
+                Write-Host ""
+                Write-WinForgeLog "Sucesso (Direct): $PackageName -> $PackageId" "OK"
+                return [PSCustomObject]@{ Name=$PackageName; Status="Success"; Message=$msg; FallbackTarget="" }
+            }
+            Write-WinForgeLog "Falha Direct ($PackageName): cod $code" "ERROR"
+        } catch {
+            Write-WinForgeLog "Falha Direct ($PackageName): $($_.Exception.Message)" "ERROR"
+        }
+        Write-Host "  " -NoNewline
+        Write-Host ([char]0x2718) -NoNewline -ForegroundColor Red
+        Write-Host " [$errBar]  Falha ao instalar versao especifica." -ForegroundColor Red
+        if ($FallbackTarget) { Write-Host "  [DICA] Link oficial alternativo: $FallbackTarget" -ForegroundColor DarkYellow }
+        Write-Host ""
+        return [PSCustomObject]@{ Name=$PackageName; Status="Failed"; Message="Falha no instalador direto"; FallbackTarget=$FallbackTarget }
     }
 
     if (-not (Ensure-WingetReady)) {
@@ -579,6 +614,7 @@ function Invoke-PackageInstall {
 #  CATALOGO DE PROGRAMAS ESSENCIAIS (embutido + remoto opcional)
 # ============================================================
 function Get-DefaultProgramCatalog {
+    $anyDeskDir = if (${env:ProgramFiles(x86)}) { "${env:ProgramFiles(x86)}\AnyDesk" } else { "$env:ProgramFiles\AnyDesk" }
     return @(
         # --- NAVEGADORES ---
         [PSCustomObject]@{ Id=1;  Category="NAVEGADORES";                    Name="Google Chrome";           WingetId="Google.Chrome";                   Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.google.com/chrome/";          MatchPattern="Google Chrome" }
@@ -610,7 +646,7 @@ function Get-DefaultProgramCatalog {
         [PSCustomObject]@{ Id=19; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Discord";                 WingetId="Discord.Discord";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://discord.com/download";            MatchPattern="Discord" }
         [PSCustomObject]@{ Id=20; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Zoom";                    WingetId="Zoom.Zoom";                       Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://zoom.us/download";                MatchPattern="Zoom" }
         [PSCustomObject]@{ Id=21; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Microsoft Teams";         WingetId="Microsoft.Teams";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.microsoft.com/microsoft-teams/download-app"; MatchPattern="Microsoft Teams" }
-        [PSCustomObject]@{ Id=22; Category="COMUNICACAO & SUPORTE REMOTO";   Name="AnyDesk";                 WingetId="AnyDesk.AnyDesk";                 Source="winget";  FallbackMode="DirectUrl"; FallbackTarget="https://download.anydesk.com/AnyDesk.exe"; FallbackArgs="--install `"$env:ProgramFiles\AnyDesk`" --start-with-win --silent"; MatchPattern="AnyDesk" }
+        [PSCustomObject]@{ Id=22; Category="COMUNICACAO & SUPORTE REMOTO";   Name="AnyDesk (v9.0.17)";       WingetId="$($Script:RawBaseUrl)/assets/AnyDesk-9.0.17.exe"; Source="direct"; FallbackMode="WebPage"; FallbackTarget="https://anydesk.com/pt/downloads/windows"; FallbackArgs="--install `"$anyDeskDir`" --silent --start-with-win --create-desktop-icon --create-shortcuts"; MatchPattern="AnyDesk" }
         [PSCustomObject]@{ Id=23; Category="COMUNICACAO & SUPORTE REMOTO";   Name="TeamViewer";              WingetId="TeamViewer.TeamViewer";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.teamviewer.com/download/windows/"; MatchPattern="TeamViewer" }
 
         # --- JOGOS & LAUNCHERS ---
@@ -765,14 +801,14 @@ function Show-ProgramSelectionMenu {
     Write-Host "  $MenuTitle  -  Marque por numero, lista (1,5,9) ou faixa (1-4)" -ForegroundColor Cyan
     Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
 
-    $checkMark = [char]0x2714
+    $installedSquare = [char]0x25A0
 
     function Write-CatalogCell {
         param([PSCustomObject]$Item, [bool]$TrailingNewline)
         $isSel  = $Selected.Contains($Item.Id)
         $isInst = $InstalledMap -and $InstalledMap[$Item.Id]
-        $box    = if ($isSel) { "[X]" } elseif ($isInst) { "[$checkMark]" } else { "[ ]" }
-        $color  = if ($isSel) { "Green" } elseif ($isInst) { "Gray" } else { "White" }
+        $box    = if ($isSel) { "[X]" } elseif ($isInst) { "[$installedSquare]" } else { "[ ]" }
+        $color  = if ($isSel) { "Green" } elseif ($isInst) { "DarkGreen" } else { "White" }
         $idStr  = $Item.Id.ToString().PadLeft(2)
         $label  = $Item.Name
         if ($label.Length -gt 28) { $label = $label.Substring(0,28) }
@@ -810,7 +846,10 @@ function Show-ProgramSelectionMenu {
     }
 
     Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
-    Write-Host "  Legenda: [$checkMark] = Ja instalado no PC   |   [X] = Marcado para instalar" -ForegroundColor DarkGray
+    Write-Host "  Legenda: " -NoNewline -ForegroundColor DarkGray
+    Write-Host "[$installedSquare] = Ja instalado no PC" -NoNewline -ForegroundColor DarkGreen
+    Write-Host "   |   " -NoNewline -ForegroundColor DarkGray
+    Write-Host "[X] = Marcado para instalar" -ForegroundColor Green
 
     $selCount = $Selected.Count
     if ($selCount -gt 0) {

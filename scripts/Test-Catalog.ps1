@@ -97,6 +97,29 @@ foreach ($pkg in $uniqueToTest) {
         continue
     }
 
+    if ($pkg.Source -eq "direct") {
+        if ($pkg.WingetId -match '/assets/([^/?]+)$') {
+            $localAsset = Join-Path $repoRoot "assets\$($matches[1])"
+            if (Test-Path $localAsset) {
+                Write-Host "[OK] $($pkg.Name) -> asset local ($($matches[1]))" -ForegroundColor Green
+                continue
+            }
+        }
+        try {
+            $req = [System.Net.HttpWebRequest]::Create($pkg.WingetId)
+            $req.Method = "HEAD"
+            $req.Timeout = 8000
+            $resp = $req.GetResponse()
+            $code = [int]$resp.StatusCode
+            $resp.Close()
+            Write-Host "[OK] $($pkg.Name) -> Direct URL (HTTP $code)" -ForegroundColor Green
+        } catch {
+            Write-Host "[FAIL] $($pkg.Name) -> $($_.Exception.Message)" -ForegroundColor Red
+            $missingIds += $pkg
+        }
+        continue
+    }
+
     $wgArgs = @("show", "--id", $pkg.WingetId, "--exact", "--accept-source-agreements")
     if ($pkg.Source) { $wgArgs += @("--source", $pkg.Source) }
 
