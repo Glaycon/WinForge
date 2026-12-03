@@ -561,7 +561,7 @@ function Load-ProgramCatalog {
     try {
         $resp = Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/catalog.json?t=$(Get-Date -Format 'yyyyMMddHH')" `
             -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
-        $parsed = $resp.Content | ConvertFrom-Json
+        $parsed = $resp.Content.TrimStart([char]0xFEFF) | ConvertFrom-Json
         if ($parsed -is [System.Array] -and $parsed.Count -ge 10) {
             return $parsed
         }
