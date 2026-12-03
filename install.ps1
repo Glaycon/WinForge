@@ -6,11 +6,16 @@
 #   irm bit.ly/winforge | iex
 #
 # ou URL direta:
-#   irm https://raw.githubusercontent.com/glaycon/WinForge/main/install.ps1 | iex
+#   irm https://raw.githubusercontent.com/Glaycon/WinForge/main/install.ps1 | iex
 #
 
-# Define a politica de execucao para a sessao atual
+# Define a politica de execucao e TLS 1.2 para a sessao atual (importante em Windows 10 limpo)
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+} catch {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+}
 
 # Forca fundo PRETO absoluto no console
 try {
@@ -18,13 +23,14 @@ try {
     $Host.UI.RawUI.ForegroundColor = "White"
     [Console]::BackgroundColor = [System.ConsoleColor]::Black
     [Console]::ForegroundColor = [System.ConsoleColor]::White
+    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
     [Console]::Clear()
 } catch {
     Clear-Host
 }
 
 # URL do script principal no GitHub (branch main com cache-busting)
-$ScriptUrl = "https://raw.githubusercontent.com/glaycon/WinForge/main/WinForge.ps1?v=$(Get-Date -Format 'yyyyMMddHHmmss')"
+$ScriptUrl = "https://raw.githubusercontent.com/Glaycon/WinForge/main/WinForge.ps1?v=$(Get-Date -Format 'yyyyMMddHHmmss')"
 
 # Diretorio temporario de destino
 $TempDir    = "$env:TEMP\WinForge"
@@ -46,7 +52,7 @@ if (-not (Test-Path $TempDir)) {
 
 # Baixa o script principal
 try {
-    Invoke-WebRequest -Uri $ScriptUrl -OutFile $ScriptPath -UseBasicParsing -ErrorAction Stop
+    Invoke-WebRequest -Uri $ScriptUrl -OutFile $ScriptPath -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
     Write-Host "  [OK] WinForge baixado com sucesso!" -ForegroundColor Green
 }
 catch {
@@ -71,8 +77,8 @@ if (-not $isAdmin) {
     Write-Host "  Solicitando permissoes de Administrador..." -ForegroundColor Yellow
     Start-Sleep -Seconds 1
 
-    # Re-executa o launcher como administrador
-    Start-Process powershell.exe -ArgumentList "-ExecutionPolicy Bypass -File `"$ScriptPath`"" -Verb RunAs
+    # Re-executa o script baixado como administrador
+    Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`"" -Verb RunAs
     exit 0
 }
 

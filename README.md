@@ -1,6 +1,6 @@
 # 🛠️ WinForge
 
-> 🚀 **A solução completa e definitiva para pós-formatação no Windows:** instale 34+ programas essenciais em lote, aplique perfis automatizados (Gamer, Dev, Home), desinstale softwares com limpeza profunda de resíduos e otimize seu sistema em poucos segundos.
+> 🚀 **A solução completa e definitiva para pós-formatação no Windows:** instale 37 programas essenciais em lote (incluindo Roblox), aplique perfis automatizados (Gamer, Dev, Home), desinstale softwares com limpeza segura de resíduos e otimize seu sistema em poucos segundos.
 
 <p align="center">
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white" alt="Windows 10/11">
@@ -33,25 +33,28 @@ irm bit.ly/winforge | iex
                                WINFORGE
                  Desenvolvido por Glaycon Oliveira
                     https://glaycon.github.io
+                               v2.0.0
 ======================================================================
 
   --- 1. PROGRAMAS & DRIVERS ---
-  [1]  Programas Essenciais (Chrome, Firefox, VLC, 7-Zip, Office...)
+  [1]  Programas Essenciais (Selecao multipla, Roblox, Apps)
   [2]  Atualizar Drivers pelo Windows Update
   [3]  Instalar Driver Booster
 
   --- 2. PERFIS PREDEFINIDOS ---
-  [4]  Perfil Básico / Home
+  [4]  Perfil Basico / Home
   [5]  Perfil Gamer
   [6]  Perfil Desenvolvedor / Tech
 
-  --- 3. OTIMIZAÇÃO & MANUTENÇÃO ---
-  [7]  Tweaks de Otimização & Desempenho
+  --- 3. OTIMIZACAO & MANUTENCAO ---
+  [7]  Tweaks de Otimizacao & Desempenho
   [8]  Debloat (Remover Apps Nativos e Bloatware)
-  [9]  Otimização de Rede (DNS Cloudflare + Flush DNS)
-  [10] Extras (Menu Clássico Win11, Extensões/Ocultos)
-  [11] Desinstalar Programas (busca + remove arquivos residuais)
-  [12] Criar Atalho na Área de Trabalho (Fixar no PC)
+  [9]  Otimizacao de Rede (Cloudflare, Google, AdGuard ou DHCP)
+  [10] Extras (Menu Classico Win11, Extensoes/Ocultos)
+  [11] Desinstalar Programas (busca + limpeza segura)
+  [12] Criar Atalho na Area de Trabalho (Fixar no PC)
+  [13] Atualizar Todos os Programas Instalados (Winget)
+  [14] Limpeza Pos-Formatacao (Temp, Update Cache, Lixeira)
 
   ----------------------------------------------------------------------
   [88] Visitar GitHub (https://glaycon.github.io)
@@ -63,12 +66,12 @@ irm bit.ly/winforge | iex
 
 ## 🔥 Principais Recursos
 
-- 📦 **34 Programas Essenciais:** Catálogo em 2 colunas organizadas por 7 categorias (Navegadores, PDF, Mídia, Comunicação, Jogos, Utilitários, etc.) com instalação via `winget` oficial.
-- 📊 **Progresso Linear Realista (0–100%):** Barra de carregamento com porcentagem contínua, status por fases e spinner animado.
-- 🗑️ **Desinstalador Inteligente:** Ordenação dinâmica por **Nome (A-Z)**, **Data de Instalação**, **Tamanho** e **Último Uso** (Prefetch), busca por nome e limpeza profunda de arquivos residuais (`AppData`, `Program Files`, etc.).
-- 🚀 **Perfis Prontos:** Instalação em lote com 1 clique para perfil **Básico**, **Gamer** ou **Desenvolvedor**.
-- 🛠️ **Debloat & Tweaks:** Remoção de aplicativos nativos inúteis (bloatware), otimização de energia, DNS Cloudflare (1.1.1.1), limpeza de cache e ativação do menu clássico no Windows 11.
-- 📌 **Atalho Permanente:** Opção `[12]` para instalar o **WinForge** na Área de Trabalho com permissão de Administrador ativada automaticamente.
+- 📦 **37 Programas Essenciais + Roblox:** Catálogo em 2 colunas organizadas por 7 categorias (Navegadores, PDF, Mídia, Comunicação, Jogos, Utilitários, etc.) com seleção múltipla (`1,5,9-13`), detecção de apps já instalados (`[+]`) e presets salvos (`WinForge-Preset.json`).
+- 🛡️ **Motor Resiliente com Auto-Cura:** Validação automática do `winget` (instala via `aka.ms/getwinget` em Windows limpo se necessário), atualização de fontes, fallback direto/página oficial e log detalhado em `%TEMP%\WinForge\winforge.log`.
+- 🗑️ **Desinstalador Inteligente e Seguro:** Paginação, ordenação por **Nome**, **Data**, **Tamanho** e **Último Uso** (Prefetch), proteção contra exclusão de pastas compartilhadas (`Microsoft`, `Adobe`, etc.) e confirmação explícita antes de apagar resíduos.
+- 🚀 **Perfis Prontos:** Instalação em lote com barra de progresso para perfil **Básico**, **Gamer** (com DirectX, VC++, Steam, Discord, Epic, Afterburner e Roblox) ou **Desenvolvedor**.
+- 🛠️ **Debloat, Rede & Manutenção:** Ponto de restauração opcional, preservação configurável dos serviços Xbox, escolha de DNS (Cloudflare, Google, AdGuard ou DHCP), atualização global via `winget upgrade --all` e limpeza pós-formatação.
+- 📌 **Atalho Permanente com Auto-Update:** Opção `[12]` para fixar o **WinForge** na Área de Trabalho como Administrador, com aviso automático de novas versões.
 
 ---
 
@@ -76,9 +79,21 @@ irm bit.ly/winforge | iex
 
 | Arquivo | Descrição |
 | :--- | :--- |
-| [`WinForge.ps1`](WinForge.ps1) | Script principal com todo o menu interativo e funções |
+| [`WinForge.ps1`](WinForge.ps1) | Script principal com todo o menu interativo e motor de instalação |
 | [`install.ps1`](install.ps1) | Launcher remoto responsável pelo comando em 1 linha |
+| [`catalog.json`](catalog.json) | Catálogo sincronizado para atualização dinâmica remota |
+| [`scripts/Test-Catalog.ps1`](scripts/Test-Catalog.ps1) | Script de validação sintática e checagem de IDs/URLs no Winget |
 | [`README.md`](README.md) | Documentação oficial do projeto |
+
+---
+
+## 🧪 Validação Local do Catálogo
+
+Para verificar a sintaxe dos scripts e validar todos os IDs e links do catálogo via Winget:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\Test-Catalog.ps1
+```
 
 ---
 

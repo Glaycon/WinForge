@@ -1,0 +1,373 @@
+﻿[
+    {
+        "Id":  1,
+        "Category":  "NAVEGADORES",
+        "Name":  "Google Chrome",
+        "WingetId":  "Google.Chrome",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.google.com/chrome/",
+        "MatchPattern":  "Google Chrome"
+    },
+    {
+        "Id":  2,
+        "Category":  "NAVEGADORES",
+        "Name":  "Mozilla Firefox",
+        "WingetId":  "Mozilla.Firefox",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.mozilla.org/firefox/new/",
+        "MatchPattern":  "Mozilla Firefox"
+    },
+    {
+        "Id":  3,
+        "Category":  "NAVEGADORES",
+        "Name":  "Brave Browser",
+        "WingetId":  "Brave.Brave",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://brave.com/download/",
+        "MatchPattern":  "Brave"
+    },
+    {
+        "Id":  4,
+        "Category":  "NAVEGADORES",
+        "Name":  "Opera GX",
+        "WingetId":  "Opera.OperaGX",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.opera.com/gx",
+        "MatchPattern":  "Opera GX"
+    },
+    {
+        "Id":  5,
+        "Category":  "DOCUMENTOS \u0026 PDF",
+        "Name":  "Foxit PDF Reader",
+        "WingetId":  "Foxit.FoxitReader",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.foxit.com/downloads/",
+        "MatchPattern":  "Foxit PDF Reader"
+    },
+    {
+        "Id":  6,
+        "Category":  "DOCUMENTOS \u0026 PDF",
+        "Name":  "Adobe Acrobat Reader",
+        "WingetId":  "Adobe.Acrobat.Reader.64-bit",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://get.adobe.com/reader/",
+        "MatchPattern":  "Adobe Acrobat"
+    },
+    {
+        "Id":  7,
+        "Category":  "DOCUMENTOS \u0026 PDF",
+        "Name":  "Sumatra PDF (Leve)",
+        "WingetId":  "SumatraPDF.SumatraPDF",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.sumatrapdfreader.org/download-free-pdf-viewer",
+        "MatchPattern":  "SumatraPDF"
+    },
+    {
+        "Id":  8,
+        "Category":  "DOCUMENTOS \u0026 PDF",
+        "Name":  "LibreOffice",
+        "WingetId":  "TheDocumentFoundation.LibreOffice",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.libreoffice.org/download/",
+        "MatchPattern":  "LibreOffice"
+    },
+    {
+        "Id":  9,
+        "Category":  "COMPACTADORES \u0026 TEXTO",
+        "Name":  "7-Zip",
+        "WingetId":  "7zip.7zip",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.7-zip.org/download.html",
+        "MatchPattern":  "7-Zip"
+    },
+    {
+        "Id":  10,
+        "Category":  "COMPACTADORES \u0026 TEXTO",
+        "Name":  "WinRAR",
+        "WingetId":  "RARLab.WinRAR",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.win-rar.com/download.html",
+        "MatchPattern":  "WinRAR"
+    },
+    {
+        "Id":  11,
+        "Category":  "COMPACTADORES \u0026 TEXTO",
+        "Name":  "PeaZip",
+        "WingetId":  "Giorgiotani.Peazip",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://peazip.github.io/",
+        "MatchPattern":  "PeaZip"
+    },
+    {
+        "Id":  12,
+        "Category":  "COMPACTADORES \u0026 TEXTO",
+        "Name":  "Notepad++",
+        "WingetId":  "Notepad++.Notepad++",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://notepad-plus-plus.org/downloads/",
+        "MatchPattern":  "Notepad\\+\\+"
+    },
+    {
+        "Id":  13,
+        "Category":  "MIDIA \u0026 AUDIO",
+        "Name":  "VLC Media Player",
+        "WingetId":  "VideoLAN.VLC",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.videolan.org/vlc/",
+        "MatchPattern":  "VLC media player"
+    },
+    {
+        "Id":  14,
+        "Category":  "MIDIA \u0026 AUDIO",
+        "Name":  "MPC-HC (K-Lite)",
+        "WingetId":  "clsid2.mpc-hc",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/clsid2/mpc-hc/releases",
+        "MatchPattern":  "MPC-HC"
+    },
+    {
+        "Id":  15,
+        "Category":  "MIDIA \u0026 AUDIO",
+        "Name":  "Spotify",
+        "WingetId":  "Spotify.Spotify",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.spotify.com/download/windows/",
+        "MatchPattern":  "Spotify"
+    },
+    {
+        "Id":  16,
+        "Category":  "MIDIA \u0026 AUDIO",
+        "Name":  "OBS Studio (Gravacao)",
+        "WingetId":  "OBSProject.OBSStudio",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://obsproject.com/download",
+        "MatchPattern":  "OBS Studio"
+    },
+    {
+        "Id":  17,
+        "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
+        "Name":  "WhatsApp",
+        "WingetId":  "9NKSQGP7F2NH",
+        "Source":  "msstore",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.whatsapp.com/download",
+        "MatchPattern":  "WhatsApp"
+    },
+    {
+        "Id":  18,
+        "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
+        "Name":  "Telegram",
+        "WingetId":  "Telegram.TelegramDesktop",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://desktop.telegram.org/",
+        "MatchPattern":  "Telegram Desktop"
+    },
+    {
+        "Id":  19,
+        "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
+        "Name":  "Discord",
+        "WingetId":  "Discord.Discord",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://discord.com/download",
+        "MatchPattern":  "Discord"
+    },
+    {
+        "Id":  20,
+        "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
+        "Name":  "Zoom",
+        "WingetId":  "Zoom.Zoom",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://zoom.us/download",
+        "MatchPattern":  "Zoom"
+    },
+    {
+        "Id":  21,
+        "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
+        "Name":  "Microsoft Teams",
+        "WingetId":  "Microsoft.Teams",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.microsoft.com/microsoft-teams/download-app",
+        "MatchPattern":  "Microsoft Teams"
+    },
+    {
+        "Id":  22,
+        "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
+        "Name":  "AnyDesk",
+        "WingetId":  "AnyDesk.AnyDesk",
+        "Source":  "winget",
+        "FallbackMode":  "DirectUrl",
+        "FallbackTarget":  "https://download.anydesk.com/AnyDesk.exe",
+        "FallbackArgs":  "--install \"C:\\Program Files\\AnyDesk\" --start-with-win --silent",
+        "MatchPattern":  "AnyDesk"
+    },
+    {
+        "Id":  23,
+        "Category":  "COMUNICACAO \u0026 SUPORTE REMOTO",
+        "Name":  "TeamViewer",
+        "WingetId":  "TeamViewer.TeamViewer",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.teamviewer.com/download/windows/",
+        "MatchPattern":  "TeamViewer"
+    },
+    {
+        "Id":  24,
+        "Category":  "JOGOS \u0026 LAUNCHERS",
+        "Name":  "Steam",
+        "WingetId":  "Valve.Steam",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://store.steampowered.com/about/",
+        "MatchPattern":  "^Steam$"
+    },
+    {
+        "Id":  25,
+        "Category":  "JOGOS \u0026 LAUNCHERS",
+        "Name":  "Epic Games Launcher",
+        "WingetId":  "EpicGames.EpicGamesLauncher",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://store.epicgames.com/download",
+        "MatchPattern":  "Epic Games Launcher"
+    },
+    {
+        "Id":  26,
+        "Category":  "JOGOS \u0026 LAUNCHERS",
+        "Name":  "Xbox App (PC)",
+        "WingetId":  "9MV0B5HZVK9Z",
+        "Source":  "msstore",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.xbox.com/apps/xbox-app-for-pc",
+        "MatchPattern":  "^Xbox$"
+    },
+    {
+        "Id":  27,
+        "Category":  "JOGOS \u0026 LAUNCHERS",
+        "Name":  "EA App",
+        "WingetId":  "ElectronicArts.EADesktop",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.ea.com/ea-app",
+        "MatchPattern":  "EA app"
+    },
+    {
+        "Id":  28,
+        "Category":  "JOGOS \u0026 LAUNCHERS",
+        "Name":  "Roblox",
+        "WingetId":  "Roblox.Roblox",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.roblox.com/download",
+        "MatchPattern":  "Roblox Player"
+    },
+    {
+        "Id":  29,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "Everything (Busca)",
+        "WingetId":  "voidtools.Everything",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.voidtools.com/downloads/",
+        "MatchPattern":  "Everything"
+    },
+    {
+        "Id":  30,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "PowerToys",
+        "WingetId":  "Microsoft.PowerToys",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/microsoft/PowerToys/releases",
+        "MatchPattern":  "PowerToys"
+    },
+    {
+        "Id":  31,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "CPU-Z",
+        "WingetId":  "CPUID.CPU-Z",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.cpuid.com/softwares/cpu-z.html",
+        "MatchPattern":  "CPU-Z"
+    },
+    {
+        "Id":  32,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "GPU-Z",
+        "WingetId":  "TechPowerUp.GPU-Z",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.techpowerup.com/download/techpowerup-gpu-z/",
+        "MatchPattern":  "GPU-Z"
+    },
+    {
+        "Id":  33,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "CrystalDiskInfo (SSD)",
+        "WingetId":  "CrystalDewWorld.CrystalDiskInfo",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://crystalmark.info/en/software/crystaldiskinfo/",
+        "MatchPattern":  "CrystalDiskInfo"
+    },
+    {
+        "Id":  34,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "TreeSize Free (Espaco)",
+        "WingetId":  "JAMSoftware.TreeSize.Free",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.jam-software.com/treesize_free",
+        "MatchPattern":  "TreeSize Free"
+    },
+    {
+        "Id":  35,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "Revo Uninstaller",
+        "WingetId":  "RevoUninstaller.RevoUninstaller",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.revouninstaller.com/revo-uninstaller-free-download/",
+        "MatchPattern":  "Revo Uninstaller"
+    },
+    {
+        "Id":  36,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "HWMonitor (Temps)",
+        "WingetId":  "CPUID.HWMonitor",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.cpuid.com/softwares/hwmonitor.html",
+        "MatchPattern":  "HWMonitor"
+    },
+    {
+        "Id":  37,
+        "Category":  "DIAGNOSTICO \u0026 MANUTENCAO",
+        "Name":  "MSI Afterburner",
+        "WingetId":  "Guru3D.Afterburner",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://www.msi.com/Landing/afterburner/graphics-cards",
+        "MatchPattern":  "MSI Afterburner"
+    }
+]

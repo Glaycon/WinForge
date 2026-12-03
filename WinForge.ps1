@@ -1,58 +1,82 @@
-#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    POS-FORMATACAO AUTOMATICA - Script de automacao pos-formatacao para Windows 10/11
+    WINFORGE - Script de automacao pos-formatacao para Windows 10/11
 .DESCRIPTION
-    Script interativo para instalacao de programas, drivers, tweaks de otimizacao,
-    debloat e configuracoes de rede apos a formatacao do Windows.
+    Script interativo para instalacao resiliente de programas via Winget (com fallback),
+    atualizacao de drivers, perfis predefinidos, tweaks de otimizacao, debloat inteligente,
+    configuracao de DNS, limpeza pos-formatacao e desinstalador com limpeza segura.
 .AUTHOR
     Glaycon Oliveira
 .LINK
     https://glaycon.github.io
 .VERSION
-    1.2.1
+    2.0.0
 #>
+param(
+    [switch]$TestMode
+)
 
-$Script:WinForgeVersion = "v1.2.1"
+$Script:WinForgeVersion = "v2.0.0"
+$Script:RepoOwner       = "Glaycon"
+$Script:RepoName        = "WinForge"
+$Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
+$Script:SelfPath        = $PSCommandPath
+$Script:LogDir          = Join-Path $env:TEMP "WinForge"
+$Script:LogFile         = Join-Path $Script:LogDir "winforge.log"
+$Script:PresetPath      = Join-Path $env:ProgramData "WinForge\preset.json"
+$Script:WingetReady     = $false
+$Script:WingetUpdated   = $false
+$Script:RemoteChecked   = $false
+$Script:UpdateAvailable = $null
 
 # ============================================================
 #  CONFIGURACAO INICIAL
 # ============================================================
 
-# Garante que o script usa UTF-8 para exibir acentos corretamente
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$OutputEncoding = [System.Text.Encoding]::UTF8
-
-# Forca o fundo do terminal para PRETO absoluto
+# Garante TLS 1.2+ para downloads em instalacoes limpas do Windows 10/11
 try {
-    $Host.UI.RawUI.BackgroundColor = "Black"
-    $Host.UI.RawUI.ForegroundColor = "White"
-    [Console]::BackgroundColor = [System.ConsoleColor]::Black
-    [Console]::ForegroundColor = [System.ConsoleColor]::White
-    [Console]::Clear()
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
 } catch {
-    Clear-Host
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 }
 
-# Ajusta o tamanho da janela do console para exibir o menu sem rolagem nem quebras
-try {
-    if ($Host.Name -eq "ConsoleHost") {
-        $rawUI = $Host.UI.RawUI
-        $rawUI.WindowTitle = "WINFORGE - Glaycon Oliveira"
-        $buf = $rawUI.BufferSize
-        if ($buf.Width -lt 90)   { $buf.Width = 90 }
-        if ($buf.Height -lt 300) { $buf.Height = 300 }
-        $rawUI.BufferSize = $buf
+if (-not $TestMode) {
+    # Garante que o script usa UTF-8 para exibir acentos corretamente
+    try {
+        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        $OutputEncoding = [System.Text.Encoding]::UTF8
+    } catch { }
 
-        $win = $rawUI.WindowSize
-        if ($win.Width -lt 90)  { $win.Width = 90 }
-        if ($win.Height -lt 42) { $win.Height = 42 }
-        $rawUI.WindowSize = $win
+    # Forca o fundo do terminal para PRETO absoluto
+    try {
+        $Host.UI.RawUI.BackgroundColor = "Black"
+        $Host.UI.RawUI.ForegroundColor = "White"
+        [Console]::BackgroundColor = [System.ConsoleColor]::Black
+        [Console]::ForegroundColor = [System.ConsoleColor]::White
+        [Console]::Clear()
+    } catch {
+        Clear-Host
     }
-} catch { }
 
-# Politica de execucao temporaria para a sessao atual
-Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
+    # Ajusta o tamanho da janela do console para exibir o menu sem rolagem nem quebras
+    try {
+        if ($Host.Name -eq "ConsoleHost") {
+            $rawUI = $Host.UI.RawUI
+            $rawUI.WindowTitle = "WINFORGE $Script:WinForgeVersion - Glaycon Oliveira"
+            $buf = $rawUI.BufferSize
+            if ($buf.Width -lt 94)   { $buf.Width = 94 }
+            if ($buf.Height -lt 400) { $buf.Height = 400 }
+            $rawUI.BufferSize = $buf
+
+            $win = $rawUI.WindowSize
+            if ($win.Width -lt 94)  { $win.Width = 94 }
+            if ($win.Height -lt 44) { $win.Height = 44 }
+            $rawUI.WindowSize = $win
+        }
+    } catch { }
+
+    try { Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force } catch { }
+}
 
 # ============================================================
 #  VALIDACAO: ADMINISTRADOR
@@ -63,20 +87,103 @@ function Test-Administrator {
     return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-if (-not (Test-Administrator)) {
+if (-not $TestMode -and -not (Test-Administrator)) {
     Write-Host ""
-    Write-Host "  [ERRO] Este script precisa ser executado como Administrador!" -ForegroundColor Red
-    Write-Host "  Clique com o botao direito no PowerShell e escolha 'Executar como administrador'." -ForegroundColor Yellow
+    Write-Host "  [AVISO] Este script precisa ser executado como Administrador!" -ForegroundColor Yellow
+    if ($Script:SelfPath -and (Test-Path $Script:SelfPath)) {
+        Write-Host "  Solicitando elevacao via UAC..." -ForegroundColor Cyan
+        try {
+            Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($Script:SelfPath)`"" -Verb RunAs
+            exit 0
+        } catch {
+            Write-Host "  [ERRO] Elevacao cancelada pelo usuario." -ForegroundColor Red
+        }
+    } else {
+        Write-Host "  Clique com o botao direito no PowerShell e escolha 'Executar como administrador'." -ForegroundColor Yellow
+    }
     Write-Host ""
     Read-Host "  Pressione ENTER para sair"
     exit 1
 }
 
 # ============================================================
-#  FUNCOES AUXILIARES
+#  LOGGING & UTILITARIOS DE SISTEMA
 # ============================================================
+function Write-WinForgeLog {
+    param(
+        [string]$Message,
+        [ValidateSet("INFO", "OK", "WARN", "ERROR")]
+        [string]$Level = "INFO"
+    )
+    try {
+        if (-not (Test-Path $Script:LogDir)) {
+            New-Item -ItemType Directory -Path $Script:LogDir -Force | Out-Null
+        }
+        $ts = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        Add-Content -Path $Script:LogFile -Value "[$ts] [$Level] $Message" -Encoding UTF8 -ErrorAction SilentlyContinue
+    } catch { }
+}
 
-# Exibe o cabecalho do menu
+function Test-WinForgeUpdate {
+    if ($Script:RemoteChecked -or -not $Script:SelfPath) { return }
+    $Script:RemoteChecked = $true
+    try {
+        $resp = Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/WinForge.ps1?t=$(Get-Date -Format 'yyyyMMddHHmm')" `
+            -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+        if ($resp.Content -match '\$Script:WinForgeVersion\s*=\s*"([^"]+)"') {
+            $remoteVer = $matches[1].Trim()
+            if ($remoteVer -ne $Script:WinForgeVersion) {
+                $Script:UpdateAvailable = $remoteVer
+            }
+        }
+    } catch { }
+}
+
+function Update-WinForgeSelf {
+    Show-Section "ATUALIZAR WINFORGE"
+    if (-not $Script:SelfPath -or -not (Test-Path $Script:SelfPath)) {
+        Write-Host "  [INFO] Executando em memoria (irm/iex); ja utiliza a versao mais recente." -ForegroundColor Cyan
+        return
+    }
+    Write-Host "  Baixando versao mais recente de $($Script:RawBaseUrl)/WinForge.ps1 ..." -ForegroundColor White
+    try {
+        $tmpFile = Join-Path $Script:LogDir "WinForge.new.ps1"
+        if (-not (Test-Path $Script:LogDir)) { New-Item -ItemType Directory -Path $Script:LogDir -Force | Out-Null }
+        Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/WinForge.ps1?v=$(Get-Date -Format 'yyyyMMddHHmmss')" `
+            -OutFile $tmpFile -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
+        Copy-Item -Path $tmpFile -Destination $Script:SelfPath -Force
+        Remove-Item -Path $tmpFile -Force -ErrorAction SilentlyContinue
+        Write-Host "  [OK] WinForge atualizado! Reiniciando..." -ForegroundColor Green
+        Start-Sleep -Seconds 1
+        Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($Script:SelfPath)`"" -Verb RunAs
+        exit 0
+    } catch {
+        Write-Host "  [ERRO] Falha ao atualizar WinForge: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
+function Invoke-RestorePointPrompt {
+    param([string]$ActionLabel)
+    Write-Host "  [SEGURANCA] Deseja criar um Ponto de Restauracao antes de $ActionLabel?" -ForegroundColor Yellow
+    $ans = (Read-Host "  Criar Ponto de Restauracao? [S/N] (padrao: N)").Trim().ToUpper()
+    if ($ans -ne "S") { return }
+
+    Write-Host "  Criando ponto de restauracao do sistema..." -ForegroundColor Cyan
+    try {
+        Enable-ComputerRestore -Drive "$env:SystemDrive\" -ErrorAction SilentlyContinue
+        Checkpoint-Computer -Description "WinForge - $ActionLabel" -RestorePointType "MODIFY_SETTINGS" -ErrorAction Stop
+        Write-Host "  [OK] Ponto de restauracao criado com sucesso!" -ForegroundColor Green
+        Write-WinForgeLog "Ponto de restauracao criado: $ActionLabel" "OK"
+    } catch {
+        Write-Host "  [AVISO] Nao foi possivel criar ponto de restauracao: $($_.Exception.Message)" -ForegroundColor DarkYellow
+        Write-WinForgeLog "Falha ao criar ponto de restauracao ($ActionLabel): $($_.Exception.Message)" "WARN"
+    }
+    Write-Host ""
+}
+
+# ============================================================
+#  FUNCOES DE INTERFACE
+# ============================================================
 function Show-Header {
     try {
         $Host.UI.RawUI.BackgroundColor = "Black"
@@ -93,15 +200,18 @@ function Show-Header {
     Write-Host "                 Seu canivete suico para pos-formatacao!" -ForegroundColor DarkYellow
     Write-Host "                    https://glaycon.github.io" -ForegroundColor DarkCyan
     Write-Host "                              $Script:WinForgeVersion" -ForegroundColor DarkGray
+    if ($Script:UpdateAvailable) {
+        Write-Host "          [!] Nova versao disponivel: $($Script:UpdateAvailable) (digite U no menu)" -ForegroundColor Green
+    }
     Write-Host "  ======================================================================" -ForegroundColor Cyan
 }
 
-# Exibe o menu principal
 function Show-Menu {
+    Test-WinForgeUpdate
     Show-Header
     Write-Host ""
     Write-Host "    --- 1. PROGRAMAS & DRIVERS ---" -ForegroundColor Magenta
-    Write-Host "    [1]  Programas Essenciais (Chrome, 7-Zip, VLC, Foxit)" -ForegroundColor White
+    Write-Host "    [1]  Programas Essenciais (Selecao multipla, Roblox, Apps)" -ForegroundColor White
     Write-Host "    [2]  Atualizar Drivers pelo Windows Update" -ForegroundColor White
     Write-Host "    [3]  Instalar Driver Booster" -ForegroundColor White
     Write-Host ""
@@ -113,173 +223,29 @@ function Show-Menu {
     Write-Host "    --- 3. OTIMIZACAO & MANUTENCAO ---" -ForegroundColor Magenta
     Write-Host "    [7]  Tweaks de Otimizacao & Desempenho" -ForegroundColor White
     Write-Host "    [8]  Debloat (Remover Apps Nativos e Bloatware)" -ForegroundColor White
-    Write-Host "    [9]  Otimizacao de Rede (DNS Cloudflare + Flush DNS)" -ForegroundColor White
+    Write-Host "    [9]  Otimizacao de Rede (Cloudflare, Google, AdGuard ou DHCP)" -ForegroundColor White
     Write-Host "    [10] Extras (Menu Classico Win11, Extensoes/Ocultos)" -ForegroundColor White
-    Write-Host "    [11] Desinstalar Programas (busca + remove arquivos residuais)" -ForegroundColor White
+    Write-Host "    [11] Desinstalar Programas (busca + limpeza segura)" -ForegroundColor White
     Write-Host "    [12] Criar Atalho na Area de Trabalho (Fixar no PC)" -ForegroundColor White
+    Write-Host "    [13] Atualizar Todos os Programas Instalados (Winget)" -ForegroundColor White
+    Write-Host "    [14] Limpeza Pos-Formatacao (Temp, Update Cache, Lixeira)" -ForegroundColor White
     Write-Host ""
     Write-Host "  ----------------------------------------------------------------------" -ForegroundColor DarkGray
+    if ($Script:UpdateAvailable) {
+        Write-Host "    [U]  Atualizar WinForge para $($Script:UpdateAvailable)" -ForegroundColor Yellow
+    }
     Write-Host "    [88] Visitar GitHub (https://glaycon.github.io)" -ForegroundColor Green
     Write-Host "    [0]  Sair" -ForegroundColor Red
     Write-Host "  ======================================================================" -ForegroundColor Cyan
     Write-Host ""
 }
 
-# Aguarda tecla e volta ao menu
 function Pause-AndReturn {
     Write-Host ""
     Write-Host "  Pressione qualquer tecla para voltar ao menu..." -ForegroundColor DarkGray
     $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
 }
 
-# Instala um pacote via Winget com tratamento de erro
-# Instala um pacote via Winget (chamada simples, sem barra — usada pelos perfis)
-function Install-WithWinget {
-    param(
-        [string]$PackageId,
-        [string]$PackageName
-    )
-    Write-Host "  >> Instalando: $PackageName..." -ForegroundColor Yellow
-    try {
-        $proc = Start-Process winget -ArgumentList (
-            "install --id $PackageId " +
-            "--silent --accept-source-agreements " +
-            "--accept-package-agreements --disable-interactivity"
-        ) -PassThru -WindowStyle Hidden -ErrorAction Stop
-
-        $proc.WaitForExit()
-
-        if ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq -1978335189) {
-            Write-Host "  [OK] $PackageName instalado com sucesso." -ForegroundColor Green
-        } else {
-            Write-Host "  [AVISO] $PackageName - Codigo: $($proc.ExitCode)" -ForegroundColor DarkYellow
-        }
-    }
-    catch {
-        Write-Host "  [ERRO] Falha ao instalar $PackageName : $($_.Exception.Message)" -ForegroundColor Red
-    }
-}
-
-# Instala com barra de progresso animada (usada em Programas Essenciais)
-function Install-WithProgress {
-    param(
-        [string]$PackageId,
-        [string]$PackageName
-    )
-
-    # --- Configuracoes visuais ---
-    $barLen  = 30                                   # largura da barra em caracteres
-    $filled  = [char]0x2588                         # bloco cheio  █
-    $empty   = [char]0x2591                         # bloco vazio  ░
-    $spinner = @([char]0x280B, [char]0x2819,        # spinner braille:
-                 [char]0x2839, [char]0x2838,        #  ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏
-                 [char]0x283C, [char]0x2834,
-                 [char]0x2826, [char]0x2827,
-                 [char]0x2807, [char]0x280F)
-
-    # Fases com limiar de % e mensagem de status
-    $phases = @(
-        @{ Limit=12; Msg="Verificando pacote...  "; Speed=180 }
-        @{ Limit=45; Msg="Baixando arquivo...    "; Speed=110 }
-        @{ Limit=80; Msg="Instalando...          "; Speed=90  }
-        @{ Limit=98; Msg="Finalizando...         "; Speed=200 }
-    )
-
-    # --- Inicia o processo winget em segundo plano ---
-    try {
-        $proc = Start-Process winget -ArgumentList (
-            "install --id $PackageId " +
-            "--silent --accept-source-agreements " +
-            "--accept-package-agreements --disable-interactivity"
-        ) -PassThru -WindowStyle Hidden -ErrorAction Stop
-    }
-    catch {
-        Write-Host "  [ERRO] Nao foi possivel iniciar: $PackageName" -ForegroundColor Red
-        return
-    }
-
-    # --- Cabecalho fixo do app ---
-    Write-Host "  Programa : $PackageName" -ForegroundColor White
-    Write-Host "  ID       : $PackageId"   -ForegroundColor DarkGray
-    Write-Host ""
-
-    $pct      = 0
-    $spinIdx  = 0
-    $phaseIdx = 0
-
-    # ---- Loop de animacao ----
-    while ($pct -lt 100) {
-
-        # Se o processo terminou, pula direto para 100%
-        if ($proc.HasExited -and $pct -ge 5) {
-            $pct = 100
-            break
-        }
-
-        # Determina a fase atual e o delay
-        $currentPhase = $phases[$phaseIdx]
-        if ($pct -ge $currentPhase.Limit -and $phaseIdx -lt ($phases.Count - 1)) {
-            $phaseIdx++
-            $currentPhase = $phases[$phaseIdx]
-        }
-
-        # Incremento aleatorio pequeno para parecer realista
-        $step = Get-Random -Minimum 1 -Maximum 4
-        # Desacelera perto dos limites de fase
-        if ($pct -ge ($currentPhase.Limit - 5)) { $step = 1 }
-        $pct = [math]::Min($pct + $step, $currentPhase.Limit)
-
-        # Monta a barra
-        $filledCount = [math]::Round(($pct / 100) * $barLen)
-        $emptyCount  = $barLen - $filledCount
-        $barStr      = ([string]::new($filled, $filledCount)) + ([string]::new($empty, $emptyCount))
-
-        # Cor da barra muda conforme progresso
-        $barColor = if ($pct -lt 40) { 'Cyan' } elseif ($pct -lt 75) { 'Yellow' } else { 'Green' }
-
-        $spin = $spinner[$spinIdx % $spinner.Count]
-        $pctLabel = "$pct%".PadLeft(4)
-
-        # Linha 1: spinner + barra + %
-        Write-Host "`r  $spin [" -NoNewline -ForegroundColor DarkGray
-        Write-Host $barStr      -NoNewline -ForegroundColor $barColor
-        Write-Host "] " -NoNewline -ForegroundColor DarkGray
-        Write-Host $pctLabel    -NoNewline -ForegroundColor White
-        Write-Host "  $($currentPhase.Msg)" -NoNewline -ForegroundColor DarkGray
-
-        Start-Sleep -Milliseconds $currentPhase.Speed
-        $spinIdx++
-    }
-
-    # --- Animacao final: enche a barra ate 100% suavemente se o processo ja saiu ---
-    if ($pct -lt 100) { $pct = 100 }
-    $fullBar = [string]::new($filled, $barLen)
-
-    # Limpa a linha e exibe resultado final
-    $clearLine = " " * 80
-    Write-Host "`r$clearLine`r" -NoNewline
-
-    $success = ($proc.ExitCode -eq 0 -or $proc.ExitCode -eq -1978335189)
-
-    if ($success) {
-        Write-Host "  " -NoNewline
-        Write-Host [char]0x2714 -NoNewline -ForegroundColor Green      # checkmark ✔
-        Write-Host " [" -NoNewline -ForegroundColor DarkGray
-        Write-Host $fullBar -NoNewline -ForegroundColor Green
-        Write-Host "] 100%  Concluido!" -ForegroundColor Green
-    }
-    else {
-        $errBar = [string]::new($empty, $barLen)
-        Write-Host "  " -NoNewline
-        Write-Host [char]0x2718 -NoNewline -ForegroundColor Red         # x ✘
-        Write-Host " [" -NoNewline -ForegroundColor DarkGray
-        Write-Host $errBar -NoNewline -ForegroundColor Red
-        Write-Host "]  Falha! (cod: $($proc.ExitCode))" -ForegroundColor Red
-    }
-    Write-Host ""
-}
-
-# Exibe uma secao com titulo formatado
 function Show-Section {
     param([string]$Title)
     Show-Header
@@ -290,73 +256,402 @@ function Show-Section {
 }
 
 # ============================================================
-#  CATALOGO DE PROGRAMAS ESSENCIAIS (por categoria)
+#  MOTOR PERMANENTE DE INSTALACAO (Winget + Auto-Cura + Fallback)
 # ============================================================
-$Script:ProgramCatalog = @(
-    # --- NAVEGADORES ---
-    [PSCustomObject]@{ Id=1;  Category="NAVEGADORES";                    Name="Google Chrome";           WingetId="Google.Chrome" }
-    [PSCustomObject]@{ Id=2;  Category="NAVEGADORES";                    Name="Mozilla Firefox";         WingetId="Mozilla.Firefox" }
-    [PSCustomObject]@{ Id=3;  Category="NAVEGADORES";                    Name="Brave Browser";           WingetId="Brave.Brave" }
-    [PSCustomObject]@{ Id=4;  Category="NAVEGADORES";                    Name="Opera GX";                WingetId="Opera.OperaGX" }
 
-    # --- DOCUMENTOS & PDF ---
-    [PSCustomObject]@{ Id=5;  Category="DOCUMENTOS & PDF";               Name="Foxit PDF Reader";        WingetId="Foxit.FoxitReader" }
-    [PSCustomObject]@{ Id=6;  Category="DOCUMENTOS & PDF";               Name="Adobe Acrobat Reader";   WingetId="Adobe.Acrobat.Reader.64-bit" }
-    [PSCustomObject]@{ Id=7;  Category="DOCUMENTOS & PDF";               Name="Sumatra PDF (Leve)";      WingetId="SumatraPDF.SumatraPDF" }
-    [PSCustomObject]@{ Id=8;  Category="DOCUMENTOS & PDF";               Name="LibreOffice";             WingetId="TheDocumentFoundation.LibreOffice" }
+function Get-WingetErrorMessage {
+    param([int]$ExitCode)
+    switch ($ExitCode) {
+        0            { return "Instalado com sucesso" }
+        -1978335189  { return "Ja instalado e atualizado" }
+        3010         { return "Instalado (requer reinicializacao)" }
+        1641         { return "Instalado (reinicializacao iniciada)" }
+        -1978335212  { return "Pacote nao encontrado no repositorio Winget" }
+        -1978335226  { return "Falha ao baixar ou hash invalido (link do fabricante)" }
+        -1978335216  { return "Erro de rede ou servidor indisponivel" }
+        -1978335205  { return "Instalador recusou modo silencioso ou falhou" }
+        -1978335215  { return "Nenhum instalador compativel para esta arquitetura" }
+        default      { return "Codigo de erro Winget: $ExitCode" }
+    }
+}
 
-    # --- COMPACTADORES & TEXTO ---
-    [PSCustomObject]@{ Id=9;  Category="COMPACTADORES & TEXTO";          Name="7-Zip";                   WingetId="7zip.7zip" }
-    [PSCustomObject]@{ Id=10; Category="COMPACTADORES & TEXTO";          Name="WinRAR";                  WingetId="RARLab.WinRAR" }
-    [PSCustomObject]@{ Id=11; Category="COMPACTADORES & TEXTO";          Name="PeaZip";                  WingetId="Giorgiotani.Peazip" }
-    [PSCustomObject]@{ Id=12; Category="COMPACTADORES & TEXTO";          Name="Notepad++";               WingetId="Notepad++.Notepad++" }
+function Ensure-WingetReady {
+    if ($Script:WingetReady) { return $true }
 
-    # --- MIDIA & AUDIO ---
-    [PSCustomObject]@{ Id=13; Category="MIDIA & AUDIO";                  Name="VLC Media Player";        WingetId="VideoLAN.VLC" }
-    [PSCustomObject]@{ Id=14; Category="MIDIA & AUDIO";                  Name="MPC-HC (K-Lite)";         WingetId="clsid2.mpc-hc" }
-    [PSCustomObject]@{ Id=15; Category="MIDIA & AUDIO";                  Name="Spotify";                 WingetId="Spotify.Spotify" }
-    [PSCustomObject]@{ Id=16; Category="MIDIA & AUDIO";                  Name="OBS Studio (Gravacao)";   WingetId="OBSProject.OBSStudio" }
+    $cmd = Get-Command winget -ErrorAction SilentlyContinue
+    if ($cmd) {
+        $Script:WingetReady = $true
+        return $true
+    }
 
-    # --- COMUNICACAO & SUPORTE REMOTO ---
-    [PSCustomObject]@{ Id=17; Category="COMUNICACAO & SUPORTE REMOTO";   Name="WhatsApp";                WingetId="9NKSQGP7F2NH" }
-    [PSCustomObject]@{ Id=18; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Telegram";                WingetId="Telegram.TelegramDesktop" }
-    [PSCustomObject]@{ Id=19; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Discord";                 WingetId="Discord.Discord" }
-    [PSCustomObject]@{ Id=20; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Zoom / Teams";            WingetId="Zoom.Zoom" }
-    [PSCustomObject]@{ Id=21; Category="COMUNICACAO & SUPORTE REMOTO";   Name="AnyDesk";                 WingetId="AnyDeskSoftwareGmbH.AnyDesk" }
-    [PSCustomObject]@{ Id=22; Category="COMUNICACAO & SUPORTE REMOTO";   Name="TeamViewer";              WingetId="TeamViewer.TeamViewer" }
+    Write-Host "  [AVISO] Winget nao encontrado. Tentando instalar App Installer oficial..." -ForegroundColor Yellow
+    Write-WinForgeLog "Winget ausente; tentando baixar via aka.ms/getwinget" "WARN"
+    try {
+        if (-not (Test-Path $Script:LogDir)) { New-Item -ItemType Directory -Path $Script:LogDir -Force | Out-Null }
+        $msixPath = Join-Path $Script:LogDir "Microsoft.DesktopAppInstaller.msixbundle"
+        Invoke-WebRequest -Uri "https://aka.ms/getwinget" -OutFile $msixPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+        Add-AppxPackage -Path $msixPath -ErrorAction Stop
+        Remove-Item $msixPath -Force -ErrorAction SilentlyContinue
 
-    # --- JOGOS & LAUNCHERS ---
-    [PSCustomObject]@{ Id=23; Category="JOGOS & LAUNCHERS";              Name="Steam";                   WingetId="Valve.Steam" }
-    [PSCustomObject]@{ Id=24; Category="JOGOS & LAUNCHERS";              Name="Epic Games Launcher";     WingetId="EpicGames.EpicGamesLauncher" }
-    [PSCustomObject]@{ Id=25; Category="JOGOS & LAUNCHERS";              Name="Xbox App (PC)";           WingetId="Microsoft.GamingApp" }
-    [PSCustomObject]@{ Id=26; Category="JOGOS & LAUNCHERS";              Name="EA App";                  WingetId="ElectronicArts.EADesktop" }
+        if (Get-Command winget -ErrorAction SilentlyContinue) {
+            Write-Host "  [OK] Winget instalado com sucesso!" -ForegroundColor Green
+            Write-WinForgeLog "Winget instalado com sucesso" "OK"
+            $Script:WingetReady = $true
+            return $true
+        }
+    } catch {
+        Write-Host "  [ERRO] Falha ao instalar Winget automaticamente: $($_.Exception.Message)" -ForegroundColor Red
+        Write-WinForgeLog "Falha ao instalar Winget: $($_.Exception.Message)" "ERROR"
+    }
+    return $false
+}
 
-    # --- DIAGNOSTICO & MANUTENCAO ---
-    [PSCustomObject]@{ Id=27; Category="DIAGNOSTICO & MANUTENCAO";       Name="Everything (Busca)";      WingetId="voidtools.Everything" }
-    [PSCustomObject]@{ Id=28; Category="DIAGNOSTICO & MANUTENCAO";       Name="PowerToys";               WingetId="Microsoft.PowerToys" }
-    [PSCustomObject]@{ Id=29; Category="DIAGNOSTICO & MANUTENCAO";       Name="CPU-Z";                   WingetId="CPUID.CPU-Z" }
-    [PSCustomObject]@{ Id=30; Category="DIAGNOSTICO & MANUTENCAO";       Name="GPU-Z";                   WingetId="TechPowerUp.GPU-Z" }
-    [PSCustomObject]@{ Id=31; Category="DIAGNOSTICO & MANUTENCAO";       Name="CrystalDiskInfo (SSD)";   WingetId="CrystalData.CrystalDiskInfo" }
-    [PSCustomObject]@{ Id=32; Category="DIAGNOSTICO & MANUTENCAO";       Name="TreeSize Free (Espaco)";  WingetId="JAMSoftware.TreeSize.Free" }
-    [PSCustomObject]@{ Id=33; Category="DIAGNOSTICO & MANUTENCAO";       Name="Revo Uninstaller";        WingetId="RevoUninstaller.RevoUninstaller" }
-    [PSCustomObject]@{ Id=34; Category="DIAGNOSTICO & MANUTENCAO";       Name="HWMonitor (Temps)";       WingetId="CPUID.HWMonitor" }
-)
+function Invoke-WingetWithProgress {
+    param(
+        [string]$PackageId,
+        [string]$PackageName,
+        [string]$Source = "winget"
+    )
 
-# Exibe o menu de selecao de programas agrupados por categoria em 2 colunas
+    $barLen  = 30
+    $filled  = [char]0x2588
+    $empty   = [char]0x2591
+    $spinner = @([char]0x280B, [char]0x2819, [char]0x2839, [char]0x2838, [char]0x283C,
+                 [char]0x2834, [char]0x2826, [char]0x2827, [char]0x2807, [char]0x280F)
+
+    $phases = @(
+        @{ Limit=15; Msg="Verificando pacote...  "; Speed=150 }
+        @{ Limit=50; Msg="Baixando arquivo...    "; Speed=100 }
+        @{ Limit=85; Msg="Instalando...          "; Speed=90  }
+        @{ Limit=98; Msg="Finalizando...         "; Speed=180 }
+    )
+
+    if (-not (Test-Path $Script:LogDir)) { New-Item -ItemType Directory -Path $Script:LogDir -Force | Out-Null }
+    $outFile = Join-Path $Script:LogDir "wg_out_$([guid]::NewGuid().ToString('N').Substring(0,8)).txt"
+    $errFile = Join-Path $Script:LogDir "wg_err_$([guid]::NewGuid().ToString('N').Substring(0,8)).txt"
+
+    $argList = @(
+        "install", "--id", $PackageId, "--exact",
+        "--silent", "--accept-source-agreements", "--accept-package-agreements", "--disable-interactivity"
+    )
+    if ($Source) {
+        $argList += @("--source", $Source)
+    }
+
+    try {
+        $proc = Start-Process -FilePath "winget" -ArgumentList $argList `
+            -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
+            -PassThru -WindowStyle Hidden -ErrorAction Stop
+    } catch {
+        return [PSCustomObject]@{ ExitCode = -1; Output = $_.Exception.Message }
+    }
+
+    $pct      = 0
+    $spinIdx  = 0
+    $phaseIdx = 0
+
+    while (-not $proc.HasExited) {
+        $currentPhase = $phases[$phaseIdx]
+        if ($pct -ge $currentPhase.Limit -and $phaseIdx -lt ($phases.Count - 1)) {
+            $phaseIdx++
+            $currentPhase = $phases[$phaseIdx]
+        }
+
+        $step = Get-Random -Minimum 1 -Maximum 4
+        if ($pct -ge ($currentPhase.Limit - 5)) { $step = 1 }
+        $pct = [math]::Min($pct + $step, $currentPhase.Limit)
+
+        $filledCount = [math]::Round(($pct / 100) * $barLen)
+        $emptyCount  = $barLen - $filledCount
+        $barStr      = ([string]::new($filled, $filledCount)) + ([string]::new($empty, $emptyCount))
+        $barColor    = if ($pct -lt 40) { 'Cyan' } elseif ($pct -lt 75) { 'Yellow' } else { 'Green' }
+        $spin        = $spinner[$spinIdx % $spinner.Count]
+        $pctLabel    = "$pct%".PadLeft(4)
+
+        Write-Host "`r  $spin [" -NoNewline -ForegroundColor DarkGray
+        Write-Host $barStr      -NoNewline -ForegroundColor $barColor
+        Write-Host "] " -NoNewline -ForegroundColor DarkGray
+        Write-Host $pctLabel    -NoNewline -ForegroundColor White
+        Write-Host "  $($currentPhase.Msg)" -NoNewline -ForegroundColor DarkGray
+
+        Start-Sleep -Milliseconds $currentPhase.Speed
+        $spinIdx++
+    }
+
+    $proc.WaitForExit()
+    $clearLine = " " * 84
+    Write-Host "`r$clearLine`r" -NoNewline
+
+    $combinedOut = ""
+    if (Test-Path $outFile) { $combinedOut += (Get-Content $outFile -Raw -ErrorAction SilentlyContinue); Remove-Item $outFile -Force -ErrorAction SilentlyContinue }
+    if (Test-Path $errFile) { $combinedOut += "`n" + (Get-Content $errFile -Raw -ErrorAction SilentlyContinue); Remove-Item $errFile -Force -ErrorAction SilentlyContinue }
+
+    return [PSCustomObject]@{
+        ExitCode = $proc.ExitCode
+        Output   = $combinedOut.Trim()
+    }
+}
+
+function Invoke-PackageInstall {
+    param(
+        [string]$PackageId,
+        [string]$PackageName,
+        [string]$Source = "winget",
+        [string]$FallbackMode = "None",
+        [string]$FallbackTarget = "",
+        [string]$FallbackArgs = ""
+    )
+
+    $barLen  = 30
+    $filled  = [char]0x2588
+    $empty   = [char]0x2591
+    $fullBar = [string]::new($filled, $barLen)
+    $errBar  = [string]::new($empty, $barLen)
+
+    Write-Host "  Programa : $PackageName" -ForegroundColor White
+    Write-Host "  ID       : $PackageId ($Source)" -ForegroundColor DarkGray
+
+    if (-not (Ensure-WingetReady)) {
+        Write-Host "  [ERRO] Winget indisponivel no sistema." -ForegroundColor Red
+        return [PSCustomObject]@{ Name=$PackageName; Status="Failed"; Message="Winget indisponivel"; FallbackTarget=$FallbackTarget }
+    }
+
+    # Tentativa 1 via Winget
+    $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source
+    $successCodes = @(0, -1978335189, 3010, 1641)
+
+    # Auto-cura: se falhou e ainda nao atualizamos as fontes do Winget nesta sessao, atualiza e tenta novamente
+    if (($successCodes -notcontains $res.ExitCode) -and (-not $Script:WingetUpdated)) {
+        Write-Host "  [~] Atualizando catalogo do Winget e tentando novamente..." -ForegroundColor DarkYellow
+        Write-WinForgeLog "Executando winget source update apos falha de $PackageId (cod $($res.ExitCode))" "WARN"
+        $null = Start-Process winget -ArgumentList "source update --disable-interactivity" -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
+        $Script:WingetUpdated = $true
+        $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source
+    }
+
+    if ($successCodes -contains $res.ExitCode) {
+        $msg = Get-WingetErrorMessage -ExitCode $res.ExitCode
+        Write-Host "  " -NoNewline
+        Write-Host [char]0x2714 -NoNewline -ForegroundColor Green
+        Write-Host " [" -NoNewline -ForegroundColor DarkGray
+        Write-Host $fullBar -NoNewline -ForegroundColor Green
+        Write-Host "] 100%  $msg" -ForegroundColor Green
+        Write-Host ""
+        Write-WinForgeLog "Sucesso: $PackageName ($PackageId) -> $msg" "OK"
+
+        $status = if ($res.ExitCode -eq -1978335189) { "AlreadyInstalled" } elseif ($res.ExitCode -in @(3010, 1641)) { "RebootRequired" } else { "Success" }
+        return [PSCustomObject]@{ Name=$PackageName; Status=$status; Message=$msg; FallbackTarget="" }
+    }
+
+    # Tentativa de Fallback (DirectUrl / Choco)
+    if ($FallbackMode -eq "DirectUrl" -and $FallbackTarget) {
+        Write-Host "  [~] Winget falhou ($($res.ExitCode)). Tentando fallback oficial direto..." -ForegroundColor Yellow
+        try {
+            $ext = if ($FallbackTarget -match '\.msi(\?|$)') { ".msi" } else { ".exe" }
+            $dlPath = Join-Path $Script:LogDir "fallback_$([guid]::NewGuid().ToString('N').Substring(0,6))$ext"
+            Invoke-WebRequest -Uri $FallbackTarget -OutFile $dlPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
+            if ($ext -eq ".msi") {
+                $p = Start-Process msiexec.exe -ArgumentList "/i `"$dlPath`" /qn /norestart" -Wait -PassThru -WindowStyle Hidden
+            } else {
+                $p = Start-Process $dlPath -ArgumentList $FallbackArgs -Wait -PassThru -WindowStyle Hidden
+            }
+            Remove-Item $dlPath -Force -ErrorAction SilentlyContinue
+            if ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010) {
+                Write-Host "  $([char]0x2714) [$fullBar] 100%  Instalado via fallback oficial!" -ForegroundColor Green
+                Write-Host ""
+                Write-WinForgeLog "Sucesso via fallback DirectUrl: $PackageName" "OK"
+                return [PSCustomObject]@{ Name=$PackageName; Status="Success"; Message="Instalado via fallback"; FallbackTarget="" }
+            }
+        } catch {
+            Write-WinForgeLog "Fallback DirectUrl falhou para $PackageName : $($_.Exception.Message)" "ERROR"
+        }
+    }
+    elseif (Get-Command choco -ErrorAction SilentlyContinue) {
+        if ($FallbackMode -eq "Choco" -and $FallbackTarget) {
+            Write-Host "  [~] Tentando instalar via Chocolatey..." -ForegroundColor Yellow
+            $p = Start-Process choco -ArgumentList "install $FallbackTarget -y --no-progress" -Wait -PassThru -WindowStyle Hidden -ErrorAction SilentlyContinue
+            if ($p -and $p.ExitCode -eq 0) {
+                Write-Host "  $([char]0x2714) [$fullBar] 100%  Instalado via Chocolatey!" -ForegroundColor Green
+                Write-Host ""
+                return [PSCustomObject]@{ Name=$PackageName; Status="Success"; Message="Instalado via Chocolatey"; FallbackTarget="" }
+            }
+        }
+    }
+
+    $reason = Get-WingetErrorMessage -ExitCode $res.ExitCode
+    Write-Host "  " -NoNewline
+    Write-Host [char]0x2718 -NoNewline -ForegroundColor Red
+    Write-Host " [" -NoNewline -ForegroundColor DarkGray
+    Write-Host $errBar -NoNewline -ForegroundColor Red
+    Write-Host "]  Falha! $reason" -ForegroundColor Red
+    if ($FallbackTarget) {
+        Write-Host "  [DICA] Link oficial alternativo: $FallbackTarget" -ForegroundColor DarkYellow
+    }
+    Write-Host ""
+    Write-WinForgeLog "Falha: $PackageName ($PackageId) | Cod: $($res.ExitCode) | $reason | Out: $($res.Output)" "ERROR"
+
+    return [PSCustomObject]@{
+        Name           = $PackageName
+        Status         = "Failed"
+        Message        = $reason
+        FallbackTarget = $FallbackTarget
+    }
+}
+
+# ============================================================
+#  CATALOGO DE PROGRAMAS ESSENCIAIS (embutido + remoto opcional)
+# ============================================================
+function Get-DefaultProgramCatalog {
+    return @(
+        # --- NAVEGADORES ---
+        [PSCustomObject]@{ Id=1;  Category="NAVEGADORES";                    Name="Google Chrome";           WingetId="Google.Chrome";                   Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.google.com/chrome/";          MatchPattern="Google Chrome" }
+        [PSCustomObject]@{ Id=2;  Category="NAVEGADORES";                    Name="Mozilla Firefox";         WingetId="Mozilla.Firefox";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.mozilla.org/firefox/new/";    MatchPattern="Mozilla Firefox" }
+        [PSCustomObject]@{ Id=3;  Category="NAVEGADORES";                    Name="Brave Browser";           WingetId="Brave.Brave";                     Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://brave.com/download/";             MatchPattern="Brave" }
+        [PSCustomObject]@{ Id=4;  Category="NAVEGADORES";                    Name="Opera GX";                WingetId="Opera.OperaGX";                   Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.opera.com/gx";                MatchPattern="Opera GX" }
+
+        # --- DOCUMENTOS & PDF ---
+        [PSCustomObject]@{ Id=5;  Category="DOCUMENTOS & PDF";               Name="Foxit PDF Reader";        WingetId="Foxit.FoxitReader";               Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.foxit.com/downloads/";        MatchPattern="Foxit PDF Reader" }
+        [PSCustomObject]@{ Id=6;  Category="DOCUMENTOS & PDF";               Name="Adobe Acrobat Reader";    WingetId="Adobe.Acrobat.Reader.64-bit";     Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://get.adobe.com/reader/";           MatchPattern="Adobe Acrobat" }
+        [PSCustomObject]@{ Id=7;  Category="DOCUMENTOS & PDF";               Name="Sumatra PDF (Leve)";      WingetId="SumatraPDF.SumatraPDF";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.sumatrapdfreader.org/download-free-pdf-viewer"; MatchPattern="SumatraPDF" }
+        [PSCustomObject]@{ Id=8;  Category="DOCUMENTOS & PDF";               Name="LibreOffice";             WingetId="TheDocumentFoundation.LibreOffice"; Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://www.libreoffice.org/download/";  MatchPattern="LibreOffice" }
+
+        # --- COMPACTADORES & TEXTO ---
+        [PSCustomObject]@{ Id=9;  Category="COMPACTADORES & TEXTO";          Name="7-Zip";                   WingetId="7zip.7zip";                       Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.7-zip.org/download.html";     MatchPattern="7-Zip" }
+        [PSCustomObject]@{ Id=10; Category="COMPACTADORES & TEXTO";          Name="WinRAR";                  WingetId="RARLab.WinRAR";                   Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.win-rar.com/download.html";   MatchPattern="WinRAR" }
+        [PSCustomObject]@{ Id=11; Category="COMPACTADORES & TEXTO";          Name="PeaZip";                  WingetId="Giorgiotani.Peazip";              Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://peazip.github.io/";               MatchPattern="PeaZip" }
+        [PSCustomObject]@{ Id=12; Category="COMPACTADORES & TEXTO";          Name="Notepad++";               WingetId="Notepad++.Notepad++";             Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://notepad-plus-plus.org/downloads/"; MatchPattern="Notepad\+\+" }
+
+        # --- MIDIA & AUDIO ---
+        [PSCustomObject]@{ Id=13; Category="MIDIA & AUDIO";                  Name="VLC Media Player";        WingetId="VideoLAN.VLC";                    Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.videolan.org/vlc/";           MatchPattern="VLC media player" }
+        [PSCustomObject]@{ Id=14; Category="MIDIA & AUDIO";                  Name="MPC-HC (K-Lite)";         WingetId="clsid2.mpc-hc";                   Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/clsid2/mpc-hc/releases"; MatchPattern="MPC-HC" }
+        [PSCustomObject]@{ Id=15; Category="MIDIA & AUDIO";                  Name="Spotify";                 WingetId="Spotify.Spotify";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.spotify.com/download/windows/"; MatchPattern="Spotify" }
+        [PSCustomObject]@{ Id=16; Category="MIDIA & AUDIO";                  Name="OBS Studio (Gravacao)";   WingetId="OBSProject.OBSStudio";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://obsproject.com/download";         MatchPattern="OBS Studio" }
+
+        # --- COMUNICACAO & SUPORTE REMOTO ---
+        [PSCustomObject]@{ Id=17; Category="COMUNICACAO & SUPORTE REMOTO";   Name="WhatsApp";                WingetId="9NKSQGP7F2NH";                    Source="msstore"; FallbackMode="WebPage"; FallbackTarget="https://www.whatsapp.com/download";       MatchPattern="WhatsApp" }
+        [PSCustomObject]@{ Id=18; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Telegram";                WingetId="Telegram.TelegramDesktop";        Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://desktop.telegram.org/";           MatchPattern="Telegram Desktop" }
+        [PSCustomObject]@{ Id=19; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Discord";                 WingetId="Discord.Discord";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://discord.com/download";            MatchPattern="Discord" }
+        [PSCustomObject]@{ Id=20; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Zoom";                    WingetId="Zoom.Zoom";                       Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://zoom.us/download";                MatchPattern="Zoom" }
+        [PSCustomObject]@{ Id=21; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Microsoft Teams";         WingetId="Microsoft.Teams";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.microsoft.com/microsoft-teams/download-app"; MatchPattern="Microsoft Teams" }
+        [PSCustomObject]@{ Id=22; Category="COMUNICACAO & SUPORTE REMOTO";   Name="AnyDesk";                 WingetId="AnyDesk.AnyDesk";                 Source="winget";  FallbackMode="DirectUrl"; FallbackTarget="https://download.anydesk.com/AnyDesk.exe"; FallbackArgs="--install `"$env:ProgramFiles\AnyDesk`" --start-with-win --silent"; MatchPattern="AnyDesk" }
+        [PSCustomObject]@{ Id=23; Category="COMUNICACAO & SUPORTE REMOTO";   Name="TeamViewer";              WingetId="TeamViewer.TeamViewer";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.teamviewer.com/download/windows/"; MatchPattern="TeamViewer" }
+
+        # --- JOGOS & LAUNCHERS ---
+        [PSCustomObject]@{ Id=24; Category="JOGOS & LAUNCHERS";              Name="Steam";                   WingetId="Valve.Steam";                     Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://store.steampowered.com/about/";   MatchPattern="^Steam$" }
+        [PSCustomObject]@{ Id=25; Category="JOGOS & LAUNCHERS";              Name="Epic Games Launcher";     WingetId="EpicGames.EpicGamesLauncher";     Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://store.epicgames.com/download";    MatchPattern="Epic Games Launcher" }
+        [PSCustomObject]@{ Id=26; Category="JOGOS & LAUNCHERS";              Name="Xbox App (PC)";           WingetId="9MV0B5HZVK9Z";                    Source="msstore"; FallbackMode="WebPage"; FallbackTarget="https://www.xbox.com/apps/xbox-app-for-pc"; MatchPattern="^Xbox$" }
+        [PSCustomObject]@{ Id=27; Category="JOGOS & LAUNCHERS";              Name="EA App";                  WingetId="ElectronicArts.EADesktop";        Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.ea.com/ea-app";               MatchPattern="EA app" }
+        [PSCustomObject]@{ Id=28; Category="JOGOS & LAUNCHERS";              Name="Roblox";                  WingetId="Roblox.Roblox";                   Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.roblox.com/download";         MatchPattern="Roblox Player" }
+
+        # --- DIAGNOSTICO & MANUTENCAO ---
+        [PSCustomObject]@{ Id=29; Category="DIAGNOSTICO & MANUTENCAO";       Name="Everything (Busca)";      WingetId="voidtools.Everything";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.voidtools.com/downloads/";    MatchPattern="Everything" }
+        [PSCustomObject]@{ Id=30; Category="DIAGNOSTICO & MANUTENCAO";       Name="PowerToys";               WingetId="Microsoft.PowerToys";             Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/microsoft/PowerToys/releases"; MatchPattern="PowerToys" }
+        [PSCustomObject]@{ Id=31; Category="DIAGNOSTICO & MANUTENCAO";       Name="CPU-Z";                   WingetId="CPUID.CPU-Z";                     Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.cpuid.com/softwares/cpu-z.html"; MatchPattern="CPU-Z" }
+        [PSCustomObject]@{ Id=32; Category="DIAGNOSTICO & MANUTENCAO";       Name="GPU-Z";                   WingetId="TechPowerUp.GPU-Z";               Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.techpowerup.com/download/techpowerup-gpu-z/"; MatchPattern="GPU-Z" }
+        [PSCustomObject]@{ Id=33; Category="DIAGNOSTICO & MANUTENCAO";       Name="CrystalDiskInfo (SSD)";   WingetId="CrystalDewWorld.CrystalDiskInfo"; Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://crystalmark.info/en/software/crystaldiskinfo/"; MatchPattern="CrystalDiskInfo" }
+        [PSCustomObject]@{ Id=34; Category="DIAGNOSTICO & MANUTENCAO";       Name="TreeSize Free (Espaco)";  WingetId="JAMSoftware.TreeSize.Free";       Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.jam-software.com/treesize_free"; MatchPattern="TreeSize Free" }
+        [PSCustomObject]@{ Id=35; Category="DIAGNOSTICO & MANUTENCAO";       Name="Revo Uninstaller";        WingetId="RevoUninstaller.RevoUninstaller"; Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.revouninstaller.com/revo-uninstaller-free-download/"; MatchPattern="Revo Uninstaller" }
+        [PSCustomObject]@{ Id=36; Category="DIAGNOSTICO & MANUTENCAO";       Name="HWMonitor (Temps)";       WingetId="CPUID.HWMonitor";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.cpuid.com/softwares/hwmonitor.html"; MatchPattern="HWMonitor" }
+        [PSCustomObject]@{ Id=37; Category="DIAGNOSTICO & MANUTENCAO";       Name="MSI Afterburner";         WingetId="Guru3D.Afterburner";              Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.msi.com/Landing/afterburner/graphics-cards"; MatchPattern="MSI Afterburner" }
+    )
+}
+
+function Load-ProgramCatalog {
+    # Tenta buscar o catalogo remoto atualizado (timeout curto para nao travar offline)
+    try {
+        $resp = Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/catalog.json?t=$(Get-Date -Format 'yyyyMMddHH')" `
+            -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
+        $parsed = $resp.Content | ConvertFrom-Json
+        if ($parsed -is [System.Array] -and $parsed.Count -ge 10) {
+            return $parsed
+        }
+    } catch { }
+    return (Get-DefaultProgramCatalog)
+}
+
+$Script:ProgramCatalog = Get-DefaultProgramCatalog
+
+# ============================================================
+#  AUXILIARES DO MENU DE PROGRAMAS (Selecao multipla + Instalados)
+# ============================================================
+function ConvertFrom-SelectionInput {
+    param(
+        [string]$InputText,
+        [int[]]$ValidIds
+    )
+    $result = New-Object 'System.Collections.Generic.List[int]'
+    if ([string]::IsNullOrWhiteSpace($InputText)) { return @() }
+
+    $validSet = [System.Collections.Generic.HashSet[int]]::new($ValidIds)
+    $tokens = $InputText.Trim() -split '[,\s;]+'
+
+    foreach ($tok in $tokens) {
+        if ([string]::IsNullOrWhiteSpace($tok)) { continue }
+        if ($tok -match '^(\d+)-(\d+)$') {
+            $start = [int]$matches[1]
+            $end   = [int]$matches[2]
+            if ($start -gt $end) { $tmp = $start; $start = $end; $end = $tmp }
+            for ($n = $start; $n -le $end; $n++) {
+                if ($validSet.Contains($n) -and -not $result.Contains($n)) {
+                    $result.Add($n)
+                }
+            }
+        } else {
+            $num = 0
+            if ([int]::TryParse($tok, [ref]$num) -and $validSet.Contains($num) -and -not $result.Contains($num)) {
+                $result.Add($num)
+            }
+        }
+    }
+    return @($result)
+}
+
+function Get-InstalledNamesFast {
+    $regPaths = @(
+        'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+        'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    )
+    $names = @()
+    foreach ($rp in $regPaths) {
+        $names += Get-ItemProperty $rp -ErrorAction SilentlyContinue |
+            Where-Object { $_.DisplayName } |
+            Select-Object -ExpandProperty DisplayName
+    }
+    return $names
+}
+
+function Get-CatalogInstalledMap {
+    param([array]$Catalog)
+    $installedNames = Get-InstalledNamesFast
+    $map = @{}
+    foreach ($item in $Catalog) {
+        $pat = if ($item.MatchPattern) { $item.MatchPattern } else { [regex]::Escape($item.Name) }
+        $found = $false
+        foreach ($n in $installedNames) {
+            if ($n -match $pat) { $found = $true; break }
+        }
+        $map[$item.Id] = $found
+    }
+    return $map
+}
+
 function Show-ProgramSelectionMenu {
-    param([System.Collections.Generic.HashSet[int]]$Selected)
+    param(
+        [System.Collections.Generic.HashSet[int]]$Selected,
+        [hashtable]$InstalledMap
+    )
 
     Show-Header
     Write-Host ""
-    Write-Host "  PROGRAMAS ESSENCIAIS  -  Selecione os programas desejados para instalacao" -ForegroundColor Cyan
-    Write-Host "  =======================================================================================" -ForegroundColor DarkGray
+    Write-Host "  PROGRAMAS ESSENCIAIS  -  Marque por numero, lista (1,5,9) ou faixa (1-4)" -ForegroundColor Cyan
+    Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
 
-    # Agrupa por categoria e exibe cada grupo em 2 colunas perfeitamente alinhadas
     $grouped = $Script:ProgramCatalog | Group-Object Category
     foreach ($group in $grouped) {
         $catName = " $($(([string]$group.Name).Trim())) "
-        $padLen  = [math]::Max(0, 83 - $catName.Length - 2)
-        $line    = [string]::new([char]0x2500, $padLen)  # linha horizontal ─
+        $padLen  = [math]::Max(0, 88 - $catName.Length - 2)
+        $line    = [string]::new([char]0x2500, $padLen)
 
         Write-Host "  " -NoNewline
         Write-Host $catName -NoNewline -ForegroundColor Magenta
@@ -368,11 +663,14 @@ function Show-ProgramSelectionMenu {
             $right = if (($i + 1) -lt $items.Count) { $items[$i+1] } else { $null }
 
             # --- COLUNA ESQUERDA ---
-            $isSelL = $Selected.Contains($left.Id)
-            $boxL   = if ($isSelL) { "[X]" } else { "[ ]" }
-            $colorL = if ($isSelL) { "Green" } else { "White" }
-            $idL    = $left.Id.ToString().PadLeft(2)
-            $nameL  = $left.Name.PadRight(28)
+            $isSelL  = $Selected.Contains($left.Id)
+            $isInstL = $InstalledMap -and $InstalledMap[$left.Id]
+            $boxL    = if ($isSelL) { "[X]" } elseif ($isInstL) { "[+]" } else { "[ ]" }
+            $colorL  = if ($isSelL) { "Green" } elseif ($isInstL) { "DarkCyan" } else { "White" }
+            $idL     = $left.Id.ToString().PadLeft(2)
+            $labelL  = if ($isInstL) { "$($left.Name) *" } else { $left.Name }
+            if ($labelL.Length -gt 28) { $labelL = $labelL.Substring(0,28) }
+            $nameL   = $labelL.PadRight(29)
 
             Write-Host "    $boxL " -NoNewline -ForegroundColor $colorL
             Write-Host "($idL)"    -NoNewline -ForegroundColor DarkGray
@@ -380,11 +678,14 @@ function Show-ProgramSelectionMenu {
 
             # --- COLUNA DIREITA ---
             if ($right) {
-                $isSelR = $Selected.Contains($right.Id)
-                $boxR   = if ($isSelR) { "[X]" } else { "[ ]" }
-                $colorR = if ($isSelR) { "Green" } else { "White" }
-                $idR    = $right.Id.ToString().PadLeft(2)
-                $nameR  = $right.Name.PadRight(28)
+                $isSelR  = $Selected.Contains($right.Id)
+                $isInstR = $InstalledMap -and $InstalledMap[$right.Id]
+                $boxR    = if ($isSelR) { "[X]" } elseif ($isInstR) { "[+]" } else { "[ ]" }
+                $colorR  = if ($isSelR) { "Green" } elseif ($isInstR) { "DarkCyan" } else { "White" }
+                $idR     = $right.Id.ToString().PadLeft(2)
+                $labelR  = if ($isInstR) { "$($right.Name) *" } else { $right.Name }
+                if ($labelR.Length -gt 28) { $labelR = $labelR.Substring(0,28) }
+                $nameR   = $labelR.PadRight(29)
 
                 Write-Host "    $boxR " -NoNewline -ForegroundColor $colorR
                 Write-Host "($idR)"    -NoNewline -ForegroundColor DarkGray
@@ -395,7 +696,8 @@ function Show-ProgramSelectionMenu {
         }
     }
 
-    Write-Host "  =======================================================================================" -ForegroundColor DarkGray
+    Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
+    Write-Host "  Legenda: [+] * = Ja detectado no PC   |   [X] = Marcado para instalar" -ForegroundColor DarkGray
 
     $selCount = $Selected.Count
     if ($selCount -gt 0) {
@@ -405,16 +707,17 @@ function Show-ProgramSelectionMenu {
     }
     Write-Host ""
 
-    # ---- Barra de navegacao colorida (1 linha compacta perfeitamente alinhada) ----
     Write-Host "  " -NoNewline
-    Write-Host " NUM " -NoNewline -BackgroundColor DarkCyan    -ForegroundColor Black
-    Write-Host " Marcar/Desmarcar  " -NoNewline -ForegroundColor Cyan
+    Write-Host " NUM/FAIXA " -NoNewline -BackgroundColor DarkCyan    -ForegroundColor Black
+    Write-Host " Marcar  " -NoNewline -ForegroundColor Cyan
     Write-Host " A " -NoNewline -BackgroundColor DarkYellow  -ForegroundColor Black
     Write-Host " Todos  " -NoNewline -ForegroundColor Yellow
     Write-Host " D " -NoNewline -BackgroundColor DarkGreen   -ForegroundColor Black
     Write-Host " Limpar  " -NoNewline -ForegroundColor Green
+    Write-Host " S/C " -NoNewline -BackgroundColor DarkBlue   -ForegroundColor White
+    Write-Host " Salvar/Carregar  " -NoNewline -ForegroundColor Blue
     Write-Host " I " -NoNewline -BackgroundColor DarkMagenta -ForegroundColor White
-    Write-Host " Instalar Selecionados  " -NoNewline -ForegroundColor Magenta
+    Write-Host " Instalar  " -NoNewline -ForegroundColor Magenta
     Write-Host " 0 " -NoNewline -BackgroundColor DarkRed     -ForegroundColor White
     Write-Host " Voltar" -ForegroundColor Red
     Write-Host ""
@@ -424,79 +727,129 @@ function Show-ProgramSelectionMenu {
 #  OPCAO [1] - PROGRAMAS ESSENCIAIS (menu interativo)
 # ============================================================
 function Install-EssentialPrograms {
-    $selected = [System.Collections.Generic.HashSet[int]]::new()
+    $Script:ProgramCatalog = Load-ProgramCatalog
+    $selected     = [System.Collections.Generic.HashSet[int]]::new()
+    $installedMap = Get-CatalogInstalledMap -Catalog $Script:ProgramCatalog
+    $validIds     = @($Script:ProgramCatalog | ForEach-Object { $_.Id })
 
     while ($true) {
-        Show-ProgramSelectionMenu -Selected $selected
-        $input = (Read-Host "  Opcao").Trim().ToUpper()
+        Show-ProgramSelectionMenu -Selected $selected -InstalledMap $installedMap
+        $choice = (Read-Host "  Opcao (ex: 1,9,28 ou 1-4)").Trim().ToUpper()
 
-        switch ($input) {
-            "0" { return }   # Voltar ao menu principal
+        switch ($choice) {
+            "0" { return }
 
             "A" {
-                # Seleciona todos
                 foreach ($p in $Script:ProgramCatalog) { $null = $selected.Add($p.Id) }
             }
 
             "D" {
-                # Desmarca todos
                 $selected.Clear()
             }
 
+            "S" {
+                if ($selected.Count -eq 0) {
+                    Write-Host "  [!] Marque ao menos 1 programa antes de salvar o preset." -ForegroundColor Red
+                    Start-Sleep -Seconds 2
+                    continue
+                }
+                try {
+                    $dir = Split-Path $Script:PresetPath -Parent
+                    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+                    @($selected) | ConvertTo-Json | Set-Content -Path $Script:PresetPath -Encoding UTF8
+                    Write-Host "  [OK] Preset salvo em: $Script:PresetPath" -ForegroundColor Green
+                } catch {
+                    Write-Host "  [ERRO] Falha ao salvar preset: $($_.Exception.Message)" -ForegroundColor Red
+                }
+                Start-Sleep -Seconds 2
+            }
+
+            "C" {
+                if (-not (Test-Path $Script:PresetPath)) {
+                    Write-Host "  [!] Nenhum preset salvo encontrado em $Script:PresetPath" -ForegroundColor DarkYellow
+                    Start-Sleep -Seconds 2
+                    continue
+                }
+                try {
+                    $ids = Get-Content $Script:PresetPath -Raw | ConvertFrom-Json
+                    $selected.Clear()
+                    foreach ($id in $ids) {
+                        if ($validIds -contains [int]$id) { $null = $selected.Add([int]$id) }
+                    }
+                    Write-Host "  [OK] Preset carregado ($($selected.Count) itens)." -ForegroundColor Green
+                } catch {
+                    Write-Host "  [ERRO] Falha ao carregar preset: $($_.Exception.Message)" -ForegroundColor Red
+                }
+                Start-Sleep -Seconds 1
+            }
+
             "I" {
-                # Instalar selecionados
                 if ($selected.Count -eq 0) {
                     Write-Host "  [!] Nenhum programa selecionado!" -ForegroundColor Red
                     Start-Sleep -Seconds 2
                     continue
                 }
 
-                # Tela de instalacao
                 Show-Header
                 Write-Host ""
                 Write-Host "  INSTALANDO PROGRAMAS SELECIONADOS" -ForegroundColor Cyan
                 Write-Host "  ----------------------------------------------------------------------" -ForegroundColor DarkGray
                 Write-Host ""
 
-                $toInstall = $Script:ProgramCatalog | Where-Object { $selected.Contains($_.Id) }
+                $toInstall = @($Script:ProgramCatalog | Where-Object { $selected.Contains($_.Id) })
                 $total     = $toInstall.Count
                 $current   = 0
+                $results   = @()
 
                 foreach ($prog in $toInstall) {
                     $current++
                     Write-Host "  [$current/$total] " -NoNewline -ForegroundColor DarkGray
-                    Install-WithProgress -PackageId $prog.WingetId -PackageName $prog.Name
+                    $res = Invoke-PackageInstall -PackageId $prog.WingetId -PackageName $prog.Name `
+                        -Source $prog.Source -FallbackMode $prog.FallbackMode `
+                        -FallbackTarget $prog.FallbackTarget -FallbackArgs $prog.FallbackArgs
+                    $results += [PSCustomObject]@{ Prog=$prog; Result=$res }
+                    if ($res.Status -ne "Failed") {
+                        $null = $selected.Remove($prog.Id)
+                    }
                 }
 
-                Write-Host ""
-                Write-Host "  ============================================================" -ForegroundColor Cyan
-                Write-Host "  [CONCLUIDO] $total programa(s) processado(s)!" -ForegroundColor Green
-                Write-Host "  ============================================================" -ForegroundColor Cyan
+                $okCount   = @($results | Where-Object { $_.Result.Status -ne "Failed" }).Count
+                $failItems = @($results | Where-Object { $_.Result.Status -eq "Failed" })
+
+                Write-Host "  ======================================================================" -ForegroundColor Cyan
+                Write-Host "  RESUMO: $okCount/$total processado(s) com sucesso | Falhas: $($failItems.Count)" -ForegroundColor $(if ($failItems.Count -eq 0) { "Green" } else { "Yellow" })
+                Write-Host "  Log salvo em: $Script:LogFile" -ForegroundColor DarkGray
+                Write-Host "  ======================================================================" -ForegroundColor Cyan
+
+                $fallbacks = @($failItems | Where-Object { $_.Result.FallbackTarget })
+                if ($fallbacks.Count -gt 0) {
+                    Write-Host ""
+                    $openAns = (Read-Host "  Deseja abrir a(s) pagina(s) oficial(is) dos itens que falharam? [S/N]").Trim().ToUpper()
+                    if ($openAns -eq "S") {
+                        foreach ($fb in $fallbacks) {
+                            Start-Process $fb.Result.FallbackTarget
+                        }
+                    }
+                }
+
+                $installedMap = Get-CatalogInstalledMap -Catalog $Script:ProgramCatalog
                 Write-Host ""
                 Write-Host "  Pressione qualquer tecla para voltar a selecao..." -ForegroundColor DarkGray
                 $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
-
-                # Limpa selecao e volta para a tela de selecao
-                $selected.Clear()
             }
 
             default {
-                # Tenta interpretar como numero para toggle
-                $num = 0
-                if ([int]::TryParse($input, [ref]$num)) {
-                    $exists = $Script:ProgramCatalog | Where-Object { $_.Id -eq $num }
-                    if ($exists) {
-                        if ($selected.Contains($num)) {
-                            $null = $selected.Remove($num)
+                $parsedIds = @(ConvertFrom-SelectionInput -InputText $choice -ValidIds $validIds)
+                if ($parsedIds.Count -gt 0) {
+                    foreach ($id in $parsedIds) {
+                        if ($selected.Contains($id)) {
+                            $null = $selected.Remove($id)
                         } else {
-                            $null = $selected.Add($num)
+                            $null = $selected.Add($id)
                         }
-                    } else {
-                        Write-Host "  [!] Numero invalido: $num" -ForegroundColor Red
-                        Start-Sleep -Seconds 1
                     }
                 } else {
-                    Write-Host "  [!] Comando nao reconhecido." -ForegroundColor Red
+                    Write-Host "  [!] Comando ou numero invalido." -ForegroundColor Red
                     Start-Sleep -Seconds 1
                 }
             }
@@ -512,17 +865,14 @@ function Update-DriversWindowsUpdate {
 
     Write-Host "  Verificando modulo PSWindowsUpdate..." -ForegroundColor White
 
-    # Instala o modulo se nao existir
     if (-not (Get-Module -ListAvailable -Name PSWindowsUpdate)) {
         Write-Host "  Modulo PSWindowsUpdate nao encontrado. Instalando..." -ForegroundColor Yellow
         try {
             Install-PackageProvider -Name NuGet -MinimumVersion 2.8.5.201 -Force -ErrorAction SilentlyContinue | Out-Null
             Install-Module -Name PSWindowsUpdate -Force -AllowClobber -Scope CurrentUser -ErrorAction Stop
             Write-Host "  [OK] Modulo PSWindowsUpdate instalado." -ForegroundColor Green
-        }
-        catch {
+        } catch {
             Write-Host "  [ERRO] Nao foi possivel instalar PSWindowsUpdate: $($_.Exception.Message)" -ForegroundColor Red
-            Pause-AndReturn
             return
         }
     } else {
@@ -539,8 +889,7 @@ function Update-DriversWindowsUpdate {
         Get-WindowsUpdate -Category "Drivers" -Install -AutoReboot:$false -AcceptAll -Verbose
         Write-Host ""
         Write-Host "  [CONCLUIDO] Atualizacao de drivers finalizada!" -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [ERRO] Falha ao atualizar drivers: $($_.Exception.Message)" -ForegroundColor Red
     }
 }
@@ -550,71 +899,67 @@ function Update-DriversWindowsUpdate {
 # ============================================================
 function Install-DriverBooster {
     Show-Section "INSTALAR DRIVER BOOSTER"
-
-    Install-WithWinget -PackageId "IObit.DriverBooster" -PackageName "Driver Booster (IObit)"
-
-    Write-Host ""
-    Write-Host "  [CONCLUIDO] Driver Booster instalado!" -ForegroundColor Green
+    $null = Invoke-PackageInstall -PackageId "IObit.DriverBooster" -PackageName "Driver Booster (IObit)" `
+        -FallbackMode "WebPage" -FallbackTarget "https://www.iobit.com/en/driver-booster.php"
 }
 
 # ============================================================
-#  OPCAO [4] - PERFIL BASICO / HOME
+#  OPCOES [4], [5], [6] - PERFIS PREDEFINIDOS
 # ============================================================
+function Install-ProfilePackages {
+    param(
+        [string]$Title,
+        [string]$Subtitle,
+        [array]$Packages
+    )
+    Show-Section $Title
+    Write-Host "  $Subtitle" -ForegroundColor White
+    Write-Host ""
+
+    $idx = 0
+    foreach ($pkg in $Packages) {
+        $idx++
+        Write-Host "  [$idx/$($Packages.Count)] " -NoNewline -ForegroundColor DarkGray
+        $src = if ($pkg.Source) { $pkg.Source } else { "winget" }
+        $fbMode = if ($pkg.FallbackMode) { $pkg.FallbackMode } else { "None" }
+        $fbTarget = if ($pkg.FallbackTarget) { $pkg.FallbackTarget } else { "" }
+        $null = Invoke-PackageInstall -PackageId $pkg.Id -PackageName $pkg.Name -Source $src -FallbackMode $fbMode -FallbackTarget $fbTarget
+    }
+
+    Write-Host "  [CONCLUIDO] $Title finalizado! (Log: $Script:LogFile)" -ForegroundColor Green
+}
+
 function Install-ProfileBasic {
-    Show-Section "PERFIL BASICO / HOME"
-
-    Write-Host "  Instalando pacote para uso domestico..." -ForegroundColor White
-    Write-Host ""
-
-    Install-WithWinget -PackageId "Google.Chrome"       -PackageName "Google Chrome"
-    Install-WithWinget -PackageId "7zip.7zip"           -PackageName "7-Zip"
-    Install-WithWinget -PackageId "VideoLAN.VLC"        -PackageName "VLC Media Player"
-    Install-WithWinget -PackageId "Spotify.Spotify"     -PackageName "Spotify"
-    Install-WithWinget -PackageId "9NKSQGP7F2NH"        -PackageName "WhatsApp (Microsoft Store)"
-
-    Write-Host ""
-    Write-Host "  [CONCLUIDO] Perfil Basico/Home instalado!" -ForegroundColor Green
+    Install-ProfilePackages -Title "PERFIL BASICO / HOME" -Subtitle "Instalando pacote para uso domestico..." -Packages @(
+        @{ Id="Google.Chrome";    Name="Google Chrome" }
+        @{ Id="7zip.7zip";        Name="7-Zip" }
+        @{ Id="VideoLAN.VLC";     Name="VLC Media Player" }
+        @{ Id="Spotify.Spotify";  Name="Spotify" }
+        @{ Id="9NKSQGP7F2NH";     Name="WhatsApp (Microsoft Store)"; Source="msstore" }
+    )
 }
 
-# ============================================================
-#  OPCAO [5] - PERFIL GAMER
-# ============================================================
 function Install-ProfileGamer {
-    Show-Section "PERFIL GAMER"
-
-    Write-Host "  Instalando pacote Gamer..." -ForegroundColor White
-    Write-Host ""
-
-    # Redistribuiveis essenciais para jogos
-    Install-WithWinget -PackageId "Microsoft.DirectX"                         -PackageName "DirectX Runtime"
-    Install-WithWinget -PackageId "Microsoft.VCRedist.2015+.x64"              -PackageName "VC++ Redist 2015-2022 x64"
-    Install-WithWinget -PackageId "Microsoft.VCRedist.2015+.x86"              -PackageName "VC++ Redist 2015-2022 x86"
-    Install-WithWinget -PackageId "Valve.Steam"                               -PackageName "Steam"
-    Install-WithWinget -PackageId "Discord.Discord"                           -PackageName "Discord"
-    Install-WithWinget -PackageId "EpicGames.EpicGamesLauncher"               -PackageName "Epic Games Launcher"
-    Install-WithWinget -PackageId "MSI.Afterburner"                           -PackageName "MSI Afterburner"
-
-    Write-Host ""
-    Write-Host "  [CONCLUIDO] Perfil Gamer instalado!" -ForegroundColor Green
+    Install-ProfilePackages -Title "PERFIL GAMER" -Subtitle "Instalando pacote Gamer..." -Packages @(
+        @{ Id="Microsoft.DirectX";            Name="DirectX Runtime" }
+        @{ Id="Microsoft.VCRedist.2015+.x64"; Name="VC++ Redist 2015-2022 x64" }
+        @{ Id="Microsoft.VCRedist.2015+.x86"; Name="VC++ Redist 2015-2022 x86" }
+        @{ Id="Valve.Steam";                  Name="Steam" }
+        @{ Id="Discord.Discord";              Name="Discord" }
+        @{ Id="EpicGames.EpicGamesLauncher";  Name="Epic Games Launcher" }
+        @{ Id="Guru3D.Afterburner";           Name="MSI Afterburner" }
+        @{ Id="Roblox.Roblox";                Name="Roblox" }
+    )
 }
 
-# ============================================================
-#  OPCAO [6] - PERFIL DESENVOLVEDOR / TECH
-# ============================================================
 function Install-ProfileDev {
-    Show-Section "PERFIL DESENVOLVEDOR / TECH"
-
-    Write-Host "  Instalando pacote Desenvolvedor..." -ForegroundColor White
-    Write-Host ""
-
-    Install-WithWinget -PackageId "Microsoft.VisualStudioCode"  -PackageName "Visual Studio Code"
-    Install-WithWinget -PackageId "Git.Git"                     -PackageName "Git"
-    Install-WithWinget -PackageId "OpenJS.NodeJS.LTS"           -PackageName "Node.js LTS"
-    Install-WithWinget -PackageId "Docker.DockerDesktop"        -PackageName "Docker Desktop"
-    Install-WithWinget -PackageId "Microsoft.PowerShell"        -PackageName "PowerShell 7"
-
-    Write-Host ""
-    Write-Host "  [CONCLUIDO] Perfil Desenvolvedor instalado!" -ForegroundColor Green
+    Install-ProfilePackages -Title "PERFIL DESENVOLVEDOR / TECH" -Subtitle "Instalando pacote Desenvolvedor..." -Packages @(
+        @{ Id="Microsoft.VisualStudioCode"; Name="Visual Studio Code" }
+        @{ Id="Git.Git";                    Name="Git" }
+        @{ Id="OpenJS.NodeJS.LTS";          Name="Node.js LTS" }
+        @{ Id="Docker.DockerDesktop";       Name="Docker Desktop" }
+        @{ Id="Microsoft.PowerShell";       Name="PowerShell 7" }
+    )
 }
 
 # ============================================================
@@ -622,40 +967,33 @@ function Install-ProfileDev {
 # ============================================================
 function Apply-PerformanceTweaks {
     Show-Section "TWEAKS DE OTIMIZACAO E DESEMPENHO"
+    Invoke-RestorePointPrompt -ActionLabel "Tweaks de Otimizacao"
 
-    # --- Plano de Energia: Alto Desempenho ---
     Write-Host "  [1/4] Ativando plano de energia Alto Desempenho..." -ForegroundColor White
     try {
         powercfg -setactive SCHEME_MIN
         Write-Host "  [OK] Plano Alto Desempenho ativado." -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [ERRO] Falha ao alterar plano de energia: $($_.Exception.Message)" -ForegroundColor Red
     }
 
-    # --- Desativar Telemetria ---
     Write-Host ""
     Write-Host "  [2/4] Desativando telemetria do Windows..." -ForegroundColor White
     try {
-        # Desativa envio de dados de diagnostico
-        Set-ItemProperty -Path "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection" `
-            -Name "AllowTelemetry" -Value 0 -Type DWord -Force -ErrorAction Stop
+        $dcPath = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\DataCollection"
+        if (-not (Test-Path $dcPath)) { New-Item -Path $dcPath -Force | Out-Null }
+        Set-ItemProperty -Path $dcPath -Name "AllowTelemetry" -Value 0 -Type DWord -Force -ErrorAction Stop
 
-        # Para e desabilita o servico DiagTrack (Connected User Experiences and Telemetry)
-        Stop-Service  -Name "DiagTrack" -Force -ErrorAction SilentlyContinue
-        Set-Service   -Name "DiagTrack" -StartupType Disabled -ErrorAction SilentlyContinue
-
-        # Para e desabilita o dmwappushsvc (WAP Push Message Routing Service)
-        Stop-Service  -Name "dmwappushsvc" -Force -ErrorAction SilentlyContinue
-        Set-Service   -Name "dmwappushsvc" -StartupType Disabled -ErrorAction SilentlyContinue
+        Stop-Service -Name "DiagTrack" -Force -ErrorAction SilentlyContinue
+        Set-Service  -Name "DiagTrack" -StartupType Disabled -ErrorAction SilentlyContinue
+        Stop-Service -Name "dmwappushsvc" -Force -ErrorAction SilentlyContinue
+        Set-Service  -Name "dmwappushsvc" -StartupType Disabled -ErrorAction SilentlyContinue
 
         Write-Host "  [OK] Telemetria desativada." -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [AVISO] Alguns itens de telemetria nao puderam ser desativados: $($_.Exception.Message)" -ForegroundColor DarkYellow
     }
 
-    # --- Desativar Cortana ---
     Write-Host ""
     Write-Host "  [3/4] Desativando Cortana..." -ForegroundColor White
     try {
@@ -663,88 +1001,88 @@ function Apply-PerformanceTweaks {
         if (-not (Test-Path $cortanaPath)) { New-Item -Path $cortanaPath -Force | Out-Null }
         Set-ItemProperty -Path $cortanaPath -Name "AllowCortana" -Value 0 -Type DWord -Force
         Write-Host "  [OK] Cortana desativada via politica." -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [AVISO] Nao foi possivel desativar Cortana: $($_.Exception.Message)" -ForegroundColor DarkYellow
     }
 
-    # --- Ajustes Visuais para Desempenho ---
     Write-Host ""
     Write-Host "  [4/4] Ajustando efeitos visuais para melhor desempenho..." -ForegroundColor White
     try {
-        # Configura para melhor desempenho (reduz animacoes)
-        Set-ItemProperty -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects" `
-            -Name "VisualFXSetting" -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
+        $vePath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VisualEffects"
+        if (-not (Test-Path $vePath)) { New-Item -Path $vePath -Force | Out-Null }
+        Set-ItemProperty -Path $vePath -Name "VisualFXSetting" -Value 2 -Type DWord -Force -ErrorAction SilentlyContinue
         Write-Host "  [OK] Efeitos visuais ajustados." -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [AVISO] Nao foi possivel ajustar efeitos visuais." -ForegroundColor DarkYellow
     }
 
+    Write-WinForgeLog "Tweaks de desempenho aplicados" "OK"
     Write-Host ""
     Write-Host "  [CONCLUIDO] Tweaks de otimizacao aplicados!" -ForegroundColor Green
 }
 
 # ============================================================
-#  OPCAO [8] - DEBLOAT
+#  OPCAO [8] - DEBLOAT INTELIGENTE
 # ============================================================
 function Remove-Bloatware {
     Show-Section "DEBLOAT - REMOCAO DE BLOATWARE"
+    Invoke-RestorePointPrompt -ActionLabel "Debloat"
 
-    Write-Host "  Lista de apps para remover:" -ForegroundColor White
+    $keepXboxAns = (Read-Host "  Preservar recursos Xbox / Game Pass? [S/N] (Recomendado: S)").Trim().ToUpper()
+    $preserveXbox = ($keepXboxAns -ne "N")
     Write-Host ""
 
-    # Lista de bloatware a remover (AppxPackage wildcard names)
     $bloatwareList = @(
-        # Cortana
         "*Microsoft.549981C3F5F10*"         # Cortana
-        # Xbox
-        "*Microsoft.XboxApp*"
-        "*Microsoft.XboxGameCallableUI*"
-        "*Microsoft.XboxGameOverlay*"
-        "*Microsoft.XboxGamingOverlay*"
-        "*Microsoft.XboxIdentityProvider*"
-        "*Microsoft.XboxSpeechToTextOverlay*"
-        # Jogos
         "*Microsoft.MicrosoftSolitaireCollection*"
         "*Microsoft.MicrosoftMahjong*"
         "*Microsoft.MicrosoftJigsaw*"
-        "*Microsoft.ZuneMusic*"             # Groove Music
-        "*Microsoft.ZuneVideo*"             # Movies & TV
-        # Apps nativos desnecessarios
-        "*Microsoft.BingWeather*"           # Clima
-        "*Microsoft.BingNews*"              # Noticias (MSN News)
+        "*Microsoft.ZuneMusic*"
+        "*Microsoft.ZuneVideo*"
+        "*Microsoft.BingWeather*"
+        "*Microsoft.BingNews*"
         "*Microsoft.BingFinance*"
         "*Microsoft.BingSports*"
         "*Microsoft.GetHelp*"
         "*Microsoft.Getstarted*"
-        "*Microsoft.MicrosoftOfficeHub*"    # Office Hub
-        "*Microsoft.Office.OneNote*"        # OneNote (Store)
+        "*Microsoft.MicrosoftOfficeHub*"
+        "*Microsoft.Office.OneNote*"
         "*Microsoft.OneConnect*"
         "*Microsoft.People*"
         "*Microsoft.Print3D*"
         "*Microsoft.SkypeApp*"
-        "*Microsoft.Todos*"                 # Microsoft To Do (opcional)
+        "*Microsoft.Todos*"
         "*Microsoft.WindowsFeedbackHub*"
         "*Microsoft.WindowsMaps*"
         "*Microsoft.WindowsSoundRecorder*"
-        "*Microsoft.YourPhone*"             # Link to Windows
-        "*Microsoft.549981C3F5F10*"
-        # Extras
+        "*Microsoft.YourPhone*"
         "*king.com.CandyCrush*"
         "*king.com.BubbleWitch*"
         "*Facebook.Facebook*"
-        "*Clipchamp.Clipchamp*"             # Editor de video
-        "*MicrosoftTeams*"                  # Teams (consumer, nao o corporativo)
+        "*Clipchamp.Clipchamp*"
+        "*MicrosoftTeams*"
         "*Microsoft.Messaging*"
         "*Microsoft.MixedReality.Portal*"
     )
+
+    if (-not $preserveXbox) {
+        $bloatwareList += @(
+            "*Microsoft.XboxApp*"
+            "*Microsoft.XboxGameCallableUI*"
+            "*Microsoft.XboxGameOverlay*"
+            "*Microsoft.XboxGamingOverlay*"
+            "*Microsoft.XboxIdentityProvider*"
+            "*Microsoft.XboxSpeechToTextOverlay*"
+        )
+    } else {
+        Write-Host "  [INFO] Componentes Xbox preservados para jogos/Game Pass." -ForegroundColor Cyan
+        Write-Host ""
+    }
 
     $removedCount = 0
     $skippedCount = 0
 
     foreach ($app in $bloatwareList) {
-        # Remove para todos os usuarios
         $packages = Get-AppxPackage -AllUsers -Name $app -ErrorAction SilentlyContinue
         if ($packages) {
             foreach ($pkg in $packages) {
@@ -752,27 +1090,23 @@ function Remove-Bloatware {
                 try {
                     Remove-AppxPackage -Package $pkg.PackageFullName -AllUsers -ErrorAction Stop
                     $removedCount++
-                }
-                catch {
+                } catch {
                     Write-Host "  [AVISO] Nao foi possivel remover $($pkg.Name)" -ForegroundColor DarkYellow
                     $skippedCount++
                 }
             }
         }
 
-        # Remove do provisionamento (novos usuarios)
         $provPkg = Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue |
                    Where-Object { $_.DisplayName -like $app }
         if ($provPkg) {
             try {
                 Remove-AppxProvisionedPackage -Online -PackageName $provPkg.PackageName -ErrorAction Stop | Out-Null
-            }
-            catch {
-                # Silencia erros de provisionamento ja removidos
-            }
+            } catch { }
         }
     }
 
+    Write-WinForgeLog "Debloat finalizado: $removedCount removidos, $skippedCount ignorados (PreserveXbox=$preserveXbox)" "OK"
     Write-Host ""
     Write-Host "  Resultado:" -ForegroundColor White
     Write-Host "  - Removidos : $removedCount pacotes" -ForegroundColor Green
@@ -782,51 +1116,68 @@ function Remove-Bloatware {
 }
 
 # ============================================================
-#  OPCAO [9] - OTIMIZACAO DE REDE
+#  OPCAO [9] - OTIMIZACAO DE REDE (DNS selecionavel)
 # ============================================================
 function Optimize-Network {
-    Show-Section "OTIMIZACAO DE REDE - DNS CLOUDFLARE"
+    Show-Section "OTIMIZACAO DE REDE - CONFIGURACAO DE DNS"
 
-    Write-Host "  [1/2] Configurando DNS Cloudflare (1.1.1.1 / 1.0.0.1)..." -ForegroundColor White
+    Write-Host "  Escolha o provedor DNS para aplicar nas interfaces ativas:" -ForegroundColor White
+    Write-Host ""
+    Write-Host "    [1] Cloudflare DNS  (1.1.1.1 / 1.0.0.1) - Rapidez e privacidade" -ForegroundColor Cyan
+    Write-Host "    [2] Google DNS      (8.8.8.8 / 8.8.4.4) - Estabilidade global" -ForegroundColor Yellow
+    Write-Host "    [3] AdGuard DNS     (94.140.14.14 / 94.140.15.15) - Bloqueia anuncios" -ForegroundColor Green
+    Write-Host "    [4] Restaurar DNS Automatico (DHCP da operadora/roteador)" -ForegroundColor Magenta
+    Write-Host "    [0] Voltar" -ForegroundColor Red
     Write-Host ""
 
-    try {
-        # Pega todas as interfaces de rede ativas (Ethernet e Wi-Fi)
-        $adapters = Get-NetAdapter | Where-Object { $_.Status -eq "Up" }
+    $dnsChoice = (Read-Host "  Escolha").Trim()
+    if ($dnsChoice -eq "0" -or $dnsChoice -eq "") { return }
 
-        if ($adapters.Count -eq 0) {
-            Write-Host "  [AVISO] Nenhuma interface de rede ativa encontrada." -ForegroundColor DarkYellow
-        }
-        else {
-            foreach ($adapter in $adapters) {
-                Write-Host "  Configurando interface: $($adapter.Name) ($($adapter.InterfaceDescription))" -ForegroundColor White
-
-                # Remove DNS atual e define Cloudflare
-                Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex `
-                    -ServerAddresses ("1.1.1.1", "1.0.0.1") -ErrorAction Stop
-
-                Write-Host "  [OK] DNS configurado para $($adapter.Name)" -ForegroundColor Green
-            }
+    $dnsServers = switch ($dnsChoice) {
+        "1" { @("1.1.1.1", "1.0.0.1") }
+        "2" { @("8.8.8.8", "8.8.4.4") }
+        "3" { @("94.140.14.14", "94.140.15.15") }
+        "4" { @() }
+        default {
+            Write-Host "  [!] Opcao invalida." -ForegroundColor Red
+            return
         }
     }
-    catch {
+
+    Write-Host ""
+    try {
+        $adapters = @(Get-NetAdapter | Where-Object { $_.Status -eq "Up" })
+        if ($adapters.Count -eq 0) {
+            Write-Host "  [AVISO] Nenhuma interface de rede ativa encontrada." -ForegroundColor DarkYellow
+        } else {
+            foreach ($adapter in $adapters) {
+                Write-Host "  Configurando interface: $($adapter.Name) ($($adapter.InterfaceDescription))" -ForegroundColor White
+                if ($dnsServers.Count -eq 0) {
+                    Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ResetServerAddresses -ErrorAction Stop
+                    Write-Host "  [OK] DNS restaurado para DHCP em $($adapter.Name)" -ForegroundColor Green
+                } else {
+                    Set-DnsClientServerAddress -InterfaceIndex $adapter.ifIndex -ServerAddresses $dnsServers -ErrorAction Stop
+                    Write-Host "  [OK] DNS $($dnsServers -join ', ') aplicado em $($adapter.Name)" -ForegroundColor Green
+                }
+            }
+        }
+    } catch {
         Write-Host "  [ERRO] Nao foi possivel configurar o DNS: $($_.Exception.Message)" -ForegroundColor Red
     }
 
-    # Flush DNS
     Write-Host ""
-    Write-Host "  [2/2] Limpando cache DNS (ipconfig /flushdns)..." -ForegroundColor White
+    Write-Host "  Limpando cache DNS (ipconfig /flushdns)..." -ForegroundColor White
     try {
         ipconfig /flushdns | Out-Null
         Clear-DnsClientCache -ErrorAction SilentlyContinue
         Write-Host "  [OK] Cache DNS limpo com sucesso." -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [ERRO] Falha ao limpar cache DNS: $($_.Exception.Message)" -ForegroundColor Red
     }
 
+    Write-WinForgeLog "Rede configurada (opcao DNS $dnsChoice)" "OK"
     Write-Host ""
-    Write-Host "  [CONCLUIDO] Rede otimizada com DNS Cloudflare!" -ForegroundColor Green
+    Write-Host "  [CONCLUIDO] Rede otimizada!" -ForegroundColor Green
 }
 
 # ============================================================
@@ -835,56 +1186,42 @@ function Optimize-Network {
 function Apply-Extras {
     Show-Section "EXTRAS - AJUSTES DE REGISTRO"
 
-    # --- Mostrar Extensoes de Arquivos ---
+    $advPath = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
+
     Write-Host "  [1/3] Habilitando exibicao de extensoes de arquivos..." -ForegroundColor White
     try {
-        Set-ItemProperty `
-            -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" `
-            -Name "HideFileExt" -Value 0 -Type DWord -Force
+        Set-ItemProperty -Path $advPath -Name "HideFileExt" -Value 0 -Type DWord -Force
         Write-Host "  [OK] Extensoes de arquivos serao exibidas." -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [ERRO] $($_.Exception.Message)" -ForegroundColor Red
     }
 
-    # --- Mostrar Arquivos Ocultos ---
     Write-Host ""
     Write-Host "  [2/3] Habilitando exibicao de arquivos ocultos..." -ForegroundColor White
     try {
-        Set-ItemProperty `
-            -Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced" `
-            -Name "Hidden" -Value 1 -Type DWord -Force
+        Set-ItemProperty -Path $advPath -Name "Hidden" -Value 1 -Type DWord -Force
         Write-Host "  [OK] Arquivos ocultos serao exibidos." -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [ERRO] $($_.Exception.Message)" -ForegroundColor Red
     }
 
-    # --- Menu Classico do Windows 11 ---
     Write-Host ""
     Write-Host "  [3/3] Restaurando menu classico (botao direito) no Windows 11..." -ForegroundColor White
     $win11Version = [System.Environment]::OSVersion.Version
     if ($win11Version.Build -ge 22000) {
         try {
             $regPath = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}\InprocServer32"
-            if (-not (Test-Path $regPath)) {
-                New-Item -Path $regPath -Force | Out-Null
-            }
+            if (-not (Test-Path $regPath)) { New-Item -Path $regPath -Force | Out-Null }
             Set-ItemProperty -Path $regPath -Name "(Default)" -Value "" -Type String -Force
-            Write-Host "  [OK] Menu classico restaurado. Reinicie o Explorer para aplicar." -ForegroundColor Green
-
-            # Reinicia o Explorer automaticamente
-            Write-Host "  Reiniciando o Explorer..." -ForegroundColor DarkGray
+            Write-Host "  [OK] Menu classico restaurado. Reiniciando Explorer..." -ForegroundColor Green
             Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
             Start-Sleep -Seconds 2
             Start-Process explorer
             Write-Host "  [OK] Explorer reiniciado." -ForegroundColor Green
-        }
-        catch {
+        } catch {
             Write-Host "  [ERRO] $($_.Exception.Message)" -ForegroundColor Red
         }
-    }
-    else {
+    } else {
         Write-Host "  [INFO] Windows 10 detectado. Menu classico nao se aplica." -ForegroundColor DarkGray
     }
 
@@ -893,20 +1230,83 @@ function Apply-Extras {
 }
 
 # ============================================================
-#  OPCAO [11] - DESINSTALAR PROGRAMAS
+#  OPCAO [11] - DESINSTALAR PROGRAMAS (Paginacao + Limpeza Segura)
 # ============================================================
+function Test-SafeLeftoverPath {
+    param([string]$CandidatePath)
+
+    if ([string]::IsNullOrWhiteSpace($CandidatePath)) { return $false }
+
+    $leaf = Split-Path $CandidatePath -Leaf
+    if ([string]::IsNullOrWhiteSpace($leaf) -or $leaf.Length -lt 4) { return $false }
+
+    # Lista de pastas compartilhadas de sistema/fabricantes que NUNCA devem ser apagadas automaticamente
+    $protectedNames = @(
+        "Microsoft", "Windows", "Windows NT", "WindowsApps", "Common Files",
+        "Internet Explorer", "Windows Defender", "WindowsPowerShell", "PowerShell",
+        "Adobe", "Google", "Mozilla", "Intel", "AMD", "NVIDIA Corporation", "NVIDIA",
+        "Oracle", "Java", "ProgramData", "Packages", "Temp", "Programs",
+        "Reference Assemblies", "MSBuild", "ModifiableWindowsApps", "Uninstall Information"
+    )
+    foreach ($p in $protectedNames) {
+        if ($leaf -ieq $p) { return $false }
+    }
+
+    # Impede apagar pastas raiz do sistema
+    $roots = @($env:SystemDrive, $env:WINDIR, $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:APPDATA, $env:LOCALAPPDATA, $env:ProgramData)
+    foreach ($r in $roots) {
+        if ($r -and ($CandidatePath.TrimEnd('\') -ieq $r.TrimEnd('\'))) { return $false }
+    }
+
+    return $true
+}
+
+function Find-SafeLeftovers {
+    param(
+        [string]$AppName,
+        [string]$InstallLocation = ""
+    )
+
+    $candidates = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::OrdinalIgnoreCase)
+    $safeName   = ($AppName -replace '[^\w\s\.\-]', '').Trim()
+    # Remove sufixo de versao comum do fim do nome (ex: "App 1.2.3", "(x64)")
+    $cleanName  = ($safeName -replace '\s+\d+(\.\d+)*$', '').Trim()
+
+    if ($InstallLocation -and (Test-Path $InstallLocation) -and (Test-SafeLeftoverPath $InstallLocation)) {
+        $null = $candidates.Add($InstallLocation)
+    }
+
+    $baseDirs = @(
+        $env:APPDATA
+        $env:LOCALAPPDATA
+        $env:ProgramFiles
+        ${env:ProgramFiles(x86)}
+        $env:ProgramData
+        (Join-Path $env:LOCALAPPDATA 'Programs')
+    ) | Where-Object { $_ -and (Test-Path $_) }
+
+    $namesToCheck = @($safeName, $cleanName) | Where-Object { $_ -and $_.Length -ge 4 } | Select-Object -Unique
+    foreach ($base in $baseDirs) {
+        foreach ($name in $namesToCheck) {
+            $target = Join-Path $base $name
+            if ((Test-Path $target) -and (Test-SafeLeftoverPath $target)) {
+                $null = $candidates.Add($target)
+            }
+        }
+    }
+
+    return @($candidates)
+}
+
 function Uninstall-AnyProgram {
 
-    # Coleta todos os programas instalados via registro (muito mais rapido que winget list)
     function Get-InstalledApps {
-        # --- Cache de Prefetch: monta hashtable nome_exe -> LastWriteTime ---
         $prefetchCache = @{}
         $pfDir = 'C:\Windows\Prefetch'
         if (Test-Path $pfDir) {
             Get-ChildItem $pfDir -Filter '*.pf' -ErrorAction SilentlyContinue | ForEach-Object {
                 $exeKey = ($_.Name -split '-')[0].ToUpper()
-                if (-not $prefetchCache.ContainsKey($exeKey) -or
-                    $_.LastWriteTime -gt $prefetchCache[$exeKey]) {
+                if (-not $prefetchCache.ContainsKey($exeKey) -or $_.LastWriteTime -gt $prefetchCache[$exeKey]) {
                     $prefetchCache[$exeKey] = $_.LastWriteTime
                 }
             }
@@ -924,18 +1324,14 @@ function Uninstall-AnyProgram {
                 ForEach-Object {
                     $reg = $_
 
-                    # --- Data de instalacao (registro: formato YYYYMMDD) ---
                     $instLabel = '--/--/----'
                     $instRaw   = [datetime]::MinValue
                     if ($reg.InstallDate -match '^\d{8}$') {
                         $d = $reg.InstallDate
                         $instLabel = "$($d.Substring(6,2))/$($d.Substring(4,2))/$($d.Substring(0,4))"
-                        try {
-                            $instRaw = [datetime]::ParseExact($reg.InstallDate, 'yyyyMMdd', $null)
-                        } catch { }
+                        try { $instRaw = [datetime]::ParseExact($reg.InstallDate, 'yyyyMMdd', $null) } catch { }
                     }
 
-                    # --- Ultima vez usado (Prefetch) ---
                     $lastLabel = '--/--/----'
                     $lastRaw   = [datetime]::MinValue
                     $exeGuess  = ''
@@ -944,9 +1340,8 @@ function Uninstall-AnyProgram {
                         $iconPath = ($reg.DisplayIcon -split ',')[0].Trim('"')
                         $exeGuess = [System.IO.Path]::GetFileNameWithoutExtension($iconPath).ToUpper()
                     }
-                    if (-not $exeGuess -and $reg.InstallLocation) {
-                        $exe = Get-ChildItem $reg.InstallLocation -Filter '*.exe' `
-                               -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if (-not $exeGuess -and $reg.InstallLocation -and (Test-Path $reg.InstallLocation)) {
+                        $exe = Get-ChildItem $reg.InstallLocation -Filter '*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
                         if ($exe) { $exeGuess = $exe.BaseName.ToUpper() }
                     }
 
@@ -956,13 +1351,8 @@ function Uninstall-AnyProgram {
                         $lastRaw   = $dt
                     }
 
-                    # --- Tamanho Estimado (KB) ---
                     $sizeKB = 0
-                    if ($reg.EstimatedSize) {
-                        try { $sizeKB = [long]$reg.EstimatedSize } catch { }
-                    }
-
-                    # Formata tamanho para exibicao
+                    if ($reg.EstimatedSize) { try { $sizeKB = [long]$reg.EstimatedSize } catch { } }
                     $sizeLabel = if ($sizeKB -ge 1048576) {
                         "{0:N1} GB" -f ($sizeKB / 1048576)
                     } elseif ($sizeKB -ge 1024) {
@@ -990,27 +1380,24 @@ function Uninstall-AnyProgram {
                 }
         }
 
-        # Remove duplicatas pelo nome
         $apps | Sort-Object DisplayName -Unique
     }
 
-    # Desenha a tabela de resultados com ordenacao dinamica
     function Show-AppList {
         param(
             [array]$Apps,
             [string]$Filter,
-            [string]$SortMode
+            [string]$SortMode,
+            [int]$Page,
+            [int]$PageSize
         )
         Show-Header
         Write-Host ""
         Write-Host "  DESINSTALAR PROGRAMAS" -ForegroundColor Red
         Write-Host "  =======================================================================================" -ForegroundColor DarkGray
         Write-Host "  Filtro : " -NoNewline -ForegroundColor DarkGray
-        if ($Filter) {
-            Write-Host "'$Filter'" -NoNewline -ForegroundColor Yellow
-        } else {
-            Write-Host "(todos)" -NoNewline -ForegroundColor DarkGray
-        }
+        if ($Filter) { Write-Host "'$Filter'" -NoNewline -ForegroundColor Yellow }
+        else { Write-Host "(todos)" -NoNewline -ForegroundColor DarkGray }
 
         $sortTitle = switch ($SortMode) {
             'DATA'    { 'Data (Mais recentes)' }
@@ -1018,32 +1405,44 @@ function Uninstall-AnyProgram {
             'USO'     { 'Ultimo Uso (Mais recentes)' }
             default   { 'Nome (A-Z)' }
         }
+        $totalPages = [math]::Max(1, [math]::Ceiling($Apps.Count / $PageSize))
         Write-Host "  |  Ordenacao: " -NoNewline -ForegroundColor DarkGray
-        Write-Host "[$sortTitle]" -ForegroundColor Cyan
+        Write-Host "[$sortTitle]" -NoNewline -ForegroundColor Cyan
+        Write-Host "  |  Pag: $($Page + 1)/$totalPages" -ForegroundColor DarkGray
         Write-Host ""
 
-        $idx = 1
-        foreach ($app in $Apps) {
-            $numLabel  = "[$idx]".PadRight(5)
-            $nameShort = $app.DisplayName
-            if ($nameShort.Length -gt 28) { $nameShort = $nameShort.Substring(0,25) + '...' }
-            $nameCol   = $nameShort.PadRight(28)
-            $ver       = if ($app.DisplayVersion) { $app.DisplayVersion.PadRight(10) } else { ''.PadRight(10) }
+        $startIdx = $Page * $PageSize
+        $endIdx   = [math]::Min($startIdx + $PageSize - 1, $Apps.Count - 1)
 
-            $sizeCol   = ("Tam: " + $app.SizeLabel).PadRight(12)
-            $instColor = if ($app.InstallDate -ne '--/--/----') { 'Yellow' } else { 'DarkGray' }
-            $useColor  = if ($app.LastUsed    -ne '--/--/----') { 'Cyan'   } else { 'DarkGray' }
+        if ($Apps.Count -gt 0) {
+            for ($i = $startIdx; $i -le $endIdx; $i++) {
+                $app       = $Apps[$i]
+                $numLabel  = "[$($i + 1)]".PadRight(6)
+                $nameShort = $app.DisplayName
+                if ($nameShort.Length -gt 28) { $nameShort = $nameShort.Substring(0,25) + '...' }
+                $nameCol   = $nameShort.PadRight(28)
+                $ver       = if ($app.DisplayVersion) {
+                    $v = $app.DisplayVersion
+                    if ($v.Length -gt 10) { $v = $v.Substring(0,10) }
+                    $v.PadRight(11)
+                } else { ''.PadRight(11) }
 
-            Write-Host "  $numLabel " -NoNewline -ForegroundColor Cyan
-            Write-Host $nameCol     -NoNewline -ForegroundColor White
-            Write-Host $ver         -NoNewline -ForegroundColor DarkGray
-            $sizeColor = if ($app.SizeLabel -ne '--') { 'Yellow' } else { 'DarkGray' }
-            Write-Host $sizeCol     -NoNewline -ForegroundColor $sizeColor
-            Write-Host ' Inst:' -NoNewline -ForegroundColor DarkGray
-            Write-Host $app.InstallDate -NoNewline -ForegroundColor $instColor
-            Write-Host '  Uso:' -NoNewline -ForegroundColor DarkGray
-            Write-Host $app.LastUsed   -ForegroundColor $useColor
-            $idx++
+                $sizeCol   = ("Tam: " + $app.SizeLabel).PadRight(12)
+                $instColor = if ($app.InstallDate -ne '--/--/----') { 'Yellow' } else { 'DarkGray' }
+                $useColor  = if ($app.LastUsed    -ne '--/--/----') { 'Cyan'   } else { 'DarkGray' }
+                $sizeColor = if ($app.SizeLabel   -ne '--')         { 'Yellow' } else { 'DarkGray' }
+
+                Write-Host "  $numLabel" -NoNewline -ForegroundColor Cyan
+                Write-Host $nameCol     -NoNewline -ForegroundColor White
+                Write-Host $ver         -NoNewline -ForegroundColor DarkGray
+                Write-Host $sizeCol     -NoNewline -ForegroundColor $sizeColor
+                Write-Host ' Inst:'     -NoNewline -ForegroundColor DarkGray
+                Write-Host $app.InstallDate -NoNewline -ForegroundColor $instColor
+                Write-Host ' Uso:'      -NoNewline -ForegroundColor DarkGray
+                Write-Host $app.LastUsed -ForegroundColor $useColor
+            }
+        } else {
+            Write-Host "  Nenhum programa encontrado para este filtro." -ForegroundColor DarkYellow
         }
 
         Write-Host ""
@@ -1051,10 +1450,11 @@ function Uninstall-AnyProgram {
         Write-Host "  Total: $($Apps.Count) programa(s) encontrado(s)" -ForegroundColor White
         Write-Host ""
 
-        # ---- Barra de navegacao colorida (com opcao de ordenacao) ----
         Write-Host "  " -NoNewline
         Write-Host " NUM " -NoNewline -BackgroundColor DarkCyan    -ForegroundColor Black
         Write-Host " Selecionar  " -NoNewline -ForegroundColor Cyan
+        Write-Host " N/P " -NoNewline -BackgroundColor DarkBlue    -ForegroundColor White
+        Write-Host " Prox/Ant  " -NoNewline -ForegroundColor Blue
         Write-Host " F " -NoNewline -BackgroundColor DarkYellow  -ForegroundColor Black
         Write-Host " Filtrar  " -NoNewline -ForegroundColor Yellow
         Write-Host " O " -NoNewline -BackgroundColor DarkMagenta -ForegroundColor White
@@ -1062,64 +1462,26 @@ function Uninstall-AnyProgram {
         Write-Host " L " -NoNewline -BackgroundColor DarkGreen   -ForegroundColor Black
         Write-Host " Limpar  " -NoNewline -ForegroundColor Green
         Write-Host " 0 " -NoNewline -BackgroundColor DarkRed     -ForegroundColor White
-        Write-Host " Voltar ao Menu" -ForegroundColor Red
+        Write-Host " Voltar" -ForegroundColor Red
         Write-Host ""
     }
 
-    # Remove pastas residuais do app nos locais mais comuns
-    function Remove-Leftovers {
-        param([string]$AppName)
-
-        # Tira caracteres invalidos do nome para usar como nome de pasta
-        $safeName = ($AppName -replace '[^\w\s]', '').Trim()
-        $words    = ($safeName -split '\s+') | Where-Object { $_.Length -gt 3 }
-
-        $baseDirs = @(
-            $env:APPDATA
-            $env:LOCALAPPDATA
-            $env:ProgramFiles
-            ${env:ProgramFiles(x86)}
-            $env:ProgramData
-            (Join-Path $env:LOCALAPPDATA 'Programs')
-        ) | Where-Object { $_ -and (Test-Path $_) }
-
-        $removed = 0
-        foreach ($base in $baseDirs) {
-            # Tenta o nome completo e as primeiras palavras
-            foreach ($name in (@($safeName) + $words)) {
-                $target = Join-Path $base $name
-                if (Test-Path $target) {
-                    try {
-                        Remove-Item $target -Recurse -Force -ErrorAction Stop
-                        Write-Host "  [LIMPO] $target" -ForegroundColor DarkYellow
-                        $removed++
-                    } catch {
-                        Write-Host "  [SKIP]  $target (em uso ou sem permissao)" -ForegroundColor DarkGray
-                    }
-                }
-            }
-        }
-        return $removed
-    }
-
-    # ---- Estado do loop ----
     $filter   = ''
-    $sortMode = 'NOME' # NOME | DATA | TAMANHO | USO
-    $allApps  = @()
+    $sortMode = 'NOME'
+    $page     = 0
+    $pageSize = 18
 
     Write-Host ""
     Write-Host "  Carregando lista de programas instalados..." -ForegroundColor DarkGray
     $allApps = @(Get-InstalledApps)
 
     while ($true) {
-        # Aplica filtro
         $filtered = if ($filter) {
             @($allApps | Where-Object { $_.DisplayName -match [regex]::Escape($filter) })
         } else {
             $allApps
         }
 
-        # Aplica ordenacao
         $sorted = switch ($sortMode) {
             'DATA'    { @($filtered | Sort-Object { $_.InstallDateRaw } -Descending) }
             'TAMANHO' { @($filtered | Sort-Object { $_.EstimatedSizeKB } -Descending) }
@@ -1127,18 +1489,23 @@ function Uninstall-AnyProgram {
             default   { @($filtered | Sort-Object DisplayName) }
         }
 
-        Show-AppList -Apps $sorted -Filter $filter -SortMode $sortMode
+        $totalPages = [math]::Max(1, [math]::Ceiling($sorted.Count / $pageSize))
+        if ($page -ge $totalPages) { $page = $totalPages - 1 }
+        if ($page -lt 0) { $page = 0 }
 
-        $input = (Read-Host '  Opcao').Trim().ToUpper()
+        Show-AppList -Apps $sorted -Filter $filter -SortMode $sortMode -Page $page -PageSize $pageSize
 
-        switch ($input) {
+        $userChoice = (Read-Host '  Opcao').Trim().ToUpper()
+
+        switch ($userChoice) {
             '0' { return }
-
+            'N' { if ($page -lt ($totalPages - 1)) { $page++ } }
+            'P' { if ($page -gt 0) { $page-- } }
             'F' {
                 Write-Host '  Digite parte do nome para filtrar: ' -NoNewline -ForegroundColor Yellow
                 $filter = (Read-Host '').Trim()
+                $page = 0
             }
-
             'O' {
                 Write-Host ""
                 Write-Host "  Ordenar por: [1] Nome (A-Z) | [2] Data de Instalacao | [3] Tamanho | [4] Ultimo Uso" -ForegroundColor Magenta
@@ -1150,16 +1517,14 @@ function Uninstall-AnyProgram {
                     '4' { $sortMode = 'USO' }
                     default { Write-Host "  Opcao invalida." -ForegroundColor Red; Start-Sleep -Seconds 1 }
                 }
+                $page = 0
             }
-
-            'L' { $filter = ''; $sortMode = 'NOME' }
-
+            'L' { $filter = ''; $sortMode = 'NOME'; $page = 0 }
             default {
                 $num = 0
-                if ([int]::TryParse($input, [ref]$num) -and $num -ge 1 -and $num -le $sorted.Count) {
+                if ([int]::TryParse($userChoice, [ref]$num) -and $num -ge 1 -and $num -le $sorted.Count) {
                     $chosen = $sorted[$num - 1]
 
-                    # --- Tela de confirmacao ---
                     Show-Header
                     Write-Host ""
                     Write-Host "  CONFIRMAR DESINSTALACAO" -ForegroundColor Red
@@ -1168,63 +1533,36 @@ function Uninstall-AnyProgram {
                     Write-Host "  Programa : " -NoNewline -ForegroundColor White
                     Write-Host $chosen.DisplayName -ForegroundColor Yellow
                     Write-Host "  Versao   : " -NoNewline -ForegroundColor White
-                    $verLabel = if ($chosen.DisplayVersion) { $chosen.DisplayVersion } else { 'desconhecida' }
-                    $pubLabel = if ($chosen.Publisher)      { $chosen.Publisher }      else { 'desconhecido'  }
-                    Write-Host $verLabel -ForegroundColor DarkGray
+                    Write-Host $(if ($chosen.DisplayVersion) { $chosen.DisplayVersion } else { 'desconhecida' }) -ForegroundColor DarkGray
                     Write-Host "  Editor   : " -NoNewline -ForegroundColor White
-                    Write-Host $pubLabel -ForegroundColor DarkGray
-                    # --- Local de instalacao ---
-                    $locLabel = if ($chosen.InstallLocation -and (Test-Path $chosen.InstallLocation)) {
-                        $chosen.InstallLocation
-                    } elseif ($chosen.InstallLocation) {
-                        $chosen.InstallLocation
-                    } else {
-                        'nao identificado'
-                    }
+                    Write-Host $(if ($chosen.Publisher) { $chosen.Publisher } else { 'desconhecido' }) -ForegroundColor DarkGray
                     Write-Host "  Local    : " -NoNewline -ForegroundColor White
-                    Write-Host $locLabel -ForegroundColor DarkGray
-
-                    Write-Host "  Instalado: " -NoNewline -ForegroundColor White
-                    if ($chosen.InstallDate -ne '--/--/----') {
-                        Write-Host $chosen.InstallDate -ForegroundColor Yellow
-                    } else {
-                        Write-Host 'data nao disponivel' -ForegroundColor DarkGray
-                    }
-                    Write-Host "  Ult. uso : " -NoNewline -ForegroundColor White
-                    if ($chosen.LastUsed -ne '--/--/----') {
-                        Write-Host $chosen.LastUsed -ForegroundColor Cyan
-                    } else {
-                        Write-Host 'sem registro de uso' -ForegroundColor DarkGray
-                    }
-
-                    # ---- Opcoes de remocao ----
+                    Write-Host $(if ($chosen.InstallLocation) { $chosen.InstallLocation } else { 'nao identificado' }) -ForegroundColor DarkGray
                     Write-Host ""
                     Write-Host "  " -NoNewline
                     Write-Host " 1 " -NoNewline -BackgroundColor DarkYellow -ForegroundColor Black
                     Write-Host "  Remover somente o programa" -ForegroundColor Yellow
                     Write-Host "  " -NoNewline
                     Write-Host " 2 " -NoNewline -BackgroundColor DarkRed    -ForegroundColor White
-                    Write-Host "  Remover programa + limpar todos os arquivos residuais" -ForegroundColor Red
+                    Write-Host "  Remover programa + limpar pastas residuais (com confirmacao)" -ForegroundColor Red
                     Write-Host "  " -NoNewline
                     Write-Host " 0 " -NoNewline -BackgroundColor DarkGray   -ForegroundColor White
                     Write-Host "  Cancelar" -ForegroundColor DarkGray
                     Write-Host ""
 
                     $confirmOpt = (Read-Host '  Escolha').Trim()
-
-                    if ($confirmOpt -eq '0' -or $confirmOpt -eq '') {
+                    if ($confirmOpt -ne '1' -and $confirmOpt -ne '2') {
                         Write-Host "  Operacao cancelada." -ForegroundColor DarkGray
                         Start-Sleep -Seconds 1
                         continue
                     }
-                    if ($confirmOpt -ne '1' -and $confirmOpt -ne '2') {
-                        Write-Host "  [!] Opcao invalida." -ForegroundColor Red
-                        Start-Sleep -Seconds 1
-                        continue
-                    }
-                    $doCleanup = ($confirmOpt -eq '2')
 
-                    # --- Desinstalacao ---
+                    $doCleanup = ($confirmOpt -eq '2')
+                    if ($doCleanup) {
+                        Write-Host ""
+                        Invoke-RestorePointPrompt -ActionLabel "Desinstalacao de $($chosen.DisplayName)"
+                    }
+
                     Show-Header
                     Write-Host ""
                     Write-Host "  DESINSTALANDO: $($chosen.DisplayName)" -ForegroundColor Red
@@ -1232,48 +1570,24 @@ function Uninstall-AnyProgram {
                     Write-Host ""
 
                     $uninstallOk = $false
-
-                    # Tentativa 1: winget uninstall (mais limpo)
                     Write-Host "  [1/3] Tentando desinstalar via winget..." -ForegroundColor White
                     $wingetProc = Start-Process winget -ArgumentList (
-                        "uninstall --name `"$($chosen.DisplayName)`" " +
-                        "--silent --accept-source-agreements --purge --force"
+                        "uninstall --name `"$($chosen.DisplayName)`" --silent --accept-source-agreements --purge --force"
                     ) -PassThru -WindowStyle Hidden -ErrorAction SilentlyContinue
 
                     if ($wingetProc) {
-                        # Barra de progresso durante desinstalacao
-                        $bar30 = [string]::new([char]0x2591, 30)
-                        $filled = [char]0x2588
-                        $empty  = [char]0x2591
-                        $sp = @('|','/','-','\')
-                        $si = 0; $pct = 0
-                        while (-not $wingetProc.HasExited -and $pct -lt 98) {
-                            $pct = [math]::Min($pct + (Get-Random -Min 1 -Max 3), 98)
-                            $fc  = [math]::Round($pct / 100 * 30)
-                            $barStr = [string]::new($filled,$fc) + [string]::new($empty,(30-$fc))
-                            Write-Host "`r  $($sp[$si%4]) [" -NoNewline -ForegroundColor DarkGray
-                            Write-Host $barStr -NoNewline -ForegroundColor Red
-                            Write-Host "] $($pct.ToString().PadLeft(3))%  Desinstalando..." -NoNewline -ForegroundColor White
-                            Start-Sleep -Milliseconds 120
-                            $si++
-                        }
                         $wingetProc.WaitForExit()
-                        $fullBar = [string]::new($filled, 30)
-                        Write-Host "`r  $([char]0x2714) [" -NoNewline -ForegroundColor DarkGray
-                        Write-Host $fullBar -NoNewline -ForegroundColor Green
-                        Write-Host "] 100%  Desinstalado!          " -ForegroundColor Green
                         $uninstallOk = ($wingetProc.ExitCode -eq 0)
+                        if ($uninstallOk) { Write-Host "  [OK] Removido via Winget." -ForegroundColor Green }
                     }
 
-                    # Tentativa 2: UninstallString nativo (fallback)
                     if (-not $uninstallOk) {
-                        Write-Host ""
                         Write-Host "  [2/3] Tentando via desinstalador nativo..." -ForegroundColor White
                         $uStr = if ($chosen.QuietUninstallString) { $chosen.QuietUninstallString } else { $chosen.UninstallString }
                         if ($uStr) {
                             try {
                                 if ($uStr -match '^msiexec') {
-                                    $msiArgs = ($uStr -replace 'msiexec.exe','').Trim() + ' /quiet /norestart'
+                                    $msiArgs = ($uStr -replace 'msiexec\.exe', '').Trim() + ' /quiet /norestart'
                                     Start-Process msiexec -ArgumentList $msiArgs -Wait -WindowStyle Hidden
                                 } else {
                                     Start-Process cmd -ArgumentList "/c `"$uStr`"" -Wait -WindowStyle Hidden
@@ -1288,33 +1602,45 @@ function Uninstall-AnyProgram {
                         }
                     }
 
-                    # Passo 3: Limpeza de arquivos residuais (apenas se opcao 2 for escolhida)
                     if ($doCleanup) {
                         Write-Host ""
-                        Write-Host "  [3/3] Limpando arquivos residuais..." -ForegroundColor White
-                        $removed = Remove-Leftovers -AppName $chosen.DisplayName
-                        if ($removed -gt 0) {
-                            Write-Host "  [OK] $removed pasta(s) residual(is) removida(s)." -ForegroundColor Green
+                        Write-Host "  [3/3] Procurando pastas residuais seguras..." -ForegroundColor White
+                        $leftovers = @(Find-SafeLeftovers -AppName $chosen.DisplayName -InstallLocation $chosen.InstallLocation)
+                        if ($leftovers.Count -gt 0) {
+                            Write-Host "  Pastas encontradas:" -ForegroundColor Yellow
+                            foreach ($lf in $leftovers) { Write-Host "   - $lf" -ForegroundColor DarkYellow }
+                            Write-Host ""
+                            $delAns = (Read-Host "  Confirma a exclusao permanente das pastas acima? [S/N]").Trim().ToUpper()
+                            if ($delAns -eq 'S') {
+                                $removed = 0
+                                foreach ($lf in $leftovers) {
+                                    try {
+                                        Remove-Item $lf -Recurse -Force -ErrorAction Stop
+                                        Write-Host "  [LIMPO] $lf" -ForegroundColor Green
+                                        $removed++
+                                    } catch {
+                                        Write-Host "  [SKIP]  $lf (em uso ou sem permissao)" -ForegroundColor DarkGray
+                                    }
+                                }
+                                Write-WinForgeLog "Leftovers removidos para $($chosen.DisplayName): $removed/$($leftovers.Count)" "OK"
+                            } else {
+                                Write-Host "  [INFO] Exclusao de pastas residuais cancelada." -ForegroundColor DarkGray
+                            }
                         } else {
-                            Write-Host "  [OK] Nenhum arquivo residual encontrado." -ForegroundColor DarkGray
+                            Write-Host "  [OK] Nenhuma pasta residual encontrada." -ForegroundColor DarkGray
                         }
-                    } else {
-                        Write-Host ""
-                        Write-Host "  [INFO] Limpeza de arquivos residuais ignorada a pedido." -ForegroundColor DarkGray
                     }
 
                     Write-Host ""
                     Write-Host "  ============================================================" -ForegroundColor Cyan
-                    Write-Host "  [CONCLUIDO] $($chosen.DisplayName) removido!" -ForegroundColor Green
+                    Write-Host "  [CONCLUIDO] Processo finalizado para $($chosen.DisplayName)!" -ForegroundColor Green
                     Write-Host "  ============================================================" -ForegroundColor Cyan
                     Write-Host ""
                     Write-Host "  Pressione qualquer tecla para voltar a lista..." -ForegroundColor DarkGray
                     $null = $Host.UI.RawUI.ReadKey('NoEcho,IncludeKeyDown')
 
-                    # Recarrega a lista (app foi removido)
                     Write-Host "  Atualizando lista..." -ForegroundColor DarkGray
                     $allApps = @(Get-InstalledApps)
-
                 } else {
                     Write-Host "  [!] Numero invalido." -ForegroundColor Red
                     Start-Sleep -Seconds 1
@@ -1333,24 +1659,20 @@ function Create-DesktopShortcut {
     $targetDir = "$env:ProgramData\WinForge"
     if (-not (Test-Path $targetDir)) { New-Item -ItemType Directory -Path $targetDir -Force | Out-Null }
 
-    # Copia o script atual para o diretorio permanente
-    $scriptSource = $MyInvocation.MyCommand.Path
-    if ($scriptSource -and (Test-Path $scriptSource)) {
-        Copy-Item -Path $scriptSource -Destination "$targetDir\WinForge.ps1" -Force
+    if ($Script:SelfPath -and (Test-Path $Script:SelfPath)) {
+        Copy-Item -Path $Script:SelfPath -Destination "$targetDir\WinForge.ps1" -Force
         Write-Host "  [OK] Script copiado para $targetDir\WinForge.ps1" -ForegroundColor Green
     } else {
-        # Se executado via iex/irm, baixa a versao mais recente do GitHub
         Write-Host "  Baixando versao permanente do GitHub..." -ForegroundColor Yellow
         try {
-            Invoke-WebRequest -Uri "https://raw.githubusercontent.com/glaycon/WinForge/main/WinForge.ps1" `
-                -OutFile "$targetDir\WinForge.ps1" -UseBasicParsing -ErrorAction Stop
+            Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/WinForge.ps1" `
+                -OutFile "$targetDir\WinForge.ps1" -UseBasicParsing -TimeoutSec 20 -ErrorAction Stop
             Write-Host "  [OK] Script baixado para $targetDir\WinForge.ps1" -ForegroundColor Green
         } catch {
             Write-Host "  [AVISO] Nao foi possivel baixar o script permanente: $($_.Exception.Message)" -ForegroundColor DarkYellow
         }
     }
 
-    # Cria o atalho no Desktop
     $desktopPath  = [Environment]::GetFolderPath("Desktop")
     $shortcutPath = "$desktopPath\WinForge.lnk"
 
@@ -1358,7 +1680,7 @@ function Create-DesktopShortcut {
         $wshShell = New-Object -ComObject WScript.Shell
         $shortcut = $wshShell.CreateShortcut($shortcutPath)
         $shortcut.TargetPath       = "powershell.exe"
-        $shortcut.Arguments        = "-ExecutionPolicy Bypass -NoProfile -File `"$targetDir\WinForge.ps1`""
+        $shortcut.Arguments        = "-NoProfile -ExecutionPolicy Bypass -File `"$targetDir\WinForge.ps1`""
         $shortcut.WorkingDirectory = $targetDir
         $shortcut.Description      = "WinForge - Pos-Formatacao Automatica para Windows 10/11"
         $shortcut.IconLocation     = "$env:SystemRoot\System32\shell32.dll,15"
@@ -1374,10 +1696,73 @@ function Create-DesktopShortcut {
         Write-Host "  [CONCLUIDO] Atalho 'WinForge' criado na Area de Trabalho!" -ForegroundColor Green
         Write-Host "  [PATH] $shortcutPath" -ForegroundColor DarkGray
         Write-Host "  ============================================================" -ForegroundColor Cyan
-    }
-    catch {
+    } catch {
         Write-Host "  [ERRO] Nao foi possivel criar o atalho: $($_.Exception.Message)" -ForegroundColor Red
     }
+}
+
+# ============================================================
+#  OPCAO [13] - ATUALIZAR TODOS OS PROGRAMAS
+# ============================================================
+function Update-AllPrograms {
+    Show-Section "ATUALIZAR TODOS OS PROGRAMAS (WINGET)"
+    if (-not (Ensure-WingetReady)) { return }
+
+    Write-Host "  Verificando e atualizando todos os programas suportados..." -ForegroundColor White
+    Write-Host "  (Isso pode levar alguns minutos conforme o numero de atualizacoes)" -ForegroundColor DarkGray
+    Write-Host ""
+
+    try {
+        & winget upgrade --all --silent --accept-source-agreements --accept-package-agreements --disable-interactivity
+        Write-Host ""
+        Write-Host "  [CONCLUIDO] Verificacao/atualizacao concluida!" -ForegroundColor Green
+        Write-WinForgeLog "winget upgrade --all executado" "OK"
+    } catch {
+        Write-Host "  [ERRO] Falha ao atualizar programas: $($_.Exception.Message)" -ForegroundColor Red
+    }
+}
+
+# ============================================================
+#  OPCAO [14] - LIMPEZA POS-FORMATACAO
+# ============================================================
+function Invoke-PostFormatCleanup {
+    Show-Section "LIMPEZA POS-FORMATACAO (TEMP, UPDATE CACHE, LIXEIRA)"
+
+    $freedBytes = [long]0
+    $targets = @(
+        @{ Label="Arquivos temporarios do usuario (%TEMP%)"; Path=$env:TEMP }
+        @{ Label="Arquivos temporarios do Windows (Windows\Temp)"; Path="$env:SystemRoot\Temp" }
+        @{ Label="Cache de instalacao do Windows Update"; Path="$env:SystemRoot\SoftwareDistribution\Download" }
+    )
+
+    foreach ($t in $targets) {
+        if (Test-Path $t.Path) {
+            Write-Host "  Limpando: $($t.Label)..." -ForegroundColor Yellow
+            $items = Get-ChildItem -Path $t.Path -Force -ErrorAction SilentlyContinue
+            foreach ($it in $items) {
+                # Preserva a pasta de log do WinForge atual
+                if ($it.FullName -ieq $Script:LogDir) { continue }
+                try {
+                    if (-not $it.PSIsContainer) { $freedBytes += $it.Length }
+                    Remove-Item -Path $it.FullName -Recurse -Force -ErrorAction Stop
+                } catch { }
+            }
+            Write-Host "  [OK] $($t.Label) limpo." -ForegroundColor Green
+        }
+    }
+
+    Write-Host "  Esvaziando Lixeira..." -ForegroundColor Yellow
+    try {
+        Clear-RecycleBin -Force -ErrorAction SilentlyContinue
+        Write-Host "  [OK] Lixeira esvaziada." -ForegroundColor Green
+    } catch {
+        Write-Host "  [AVISO] Nao foi possivel esvaziar a lixeira." -ForegroundColor DarkYellow
+    }
+
+    $freedMB = [math]::Round($freedBytes / 1MB, 2)
+    Write-Host ""
+    Write-Host "  [CONCLUIDO] Limpeza finalizada (~$freedMB MB de arquivos diretos liberados)!" -ForegroundColor Green
+    Write-WinForgeLog "Limpeza pos-formatacao executada (~$freedMB MB)" "OK"
 }
 
 # ============================================================
@@ -1389,8 +1774,7 @@ function Open-GitHub {
     try {
         Start-Process "https://glaycon.github.io"
         Write-Host "  [OK] Pagina aberta com sucesso!" -ForegroundColor Green
-    }
-    catch {
+    } catch {
         Write-Host "  [ERRO] Nao foi possivel abrir o navegador: $($_.Exception.Message)" -ForegroundColor Red
     }
 }
@@ -1401,9 +1785,9 @@ function Open-GitHub {
 function Start-MainMenu {
     while ($true) {
         Show-Menu
-        $choice = Read-Host "  Digite o numero da opcao desejada"
+        $choice = (Read-Host "  Digite o numero da opcao desejada").Trim().ToUpper()
 
-        switch ($choice.Trim()) {
+        switch ($choice) {
             "1"  { Install-EssentialPrograms }
             "2"  { Update-DriversWindowsUpdate; Pause-AndReturn }
             "3"  { Install-DriverBooster;        Pause-AndReturn }
@@ -1416,6 +1800,9 @@ function Start-MainMenu {
             "10" { Apply-Extras;                 Pause-AndReturn }
             "11" { Uninstall-AnyProgram }
             "12" { Create-DesktopShortcut;       Pause-AndReturn }
+            "13" { Update-AllPrograms;           Pause-AndReturn }
+            "14" { Invoke-PostFormatCleanup;     Pause-AndReturn }
+            "U"  { Update-WinForgeSelf;          Pause-AndReturn }
             "88" { Open-GitHub;                  Pause-AndReturn }
             "0"  {
                 Show-Header
@@ -1437,4 +1824,6 @@ function Start-MainMenu {
 # ============================================================
 #  PONTO DE ENTRADA
 # ============================================================
-Start-MainMenu
+if (-not $TestMode) {
+    Start-MainMenu
+}
