@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.0.0
+    2.1.1
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.1.0"
+$Script:WinForgeVersion = "v2.1.1"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -213,8 +213,8 @@ function Show-Menu {
     Write-Host "    --- 1. PROGRAMAS & DRIVERS ---" -ForegroundColor Magenta
     Write-Host "    [1]  Programas Essenciais (Apps, Roblox, Suite ArtCraft)" -ForegroundColor White
     Write-Host "    [2]  Atualizar Drivers pelo Windows Update" -ForegroundColor White
-    Write-Host "    [3]  Instalar Driver Booster" -ForegroundColor White
-    Write-Host "    [15] Suite ArtCraft (17 Apps Open Source - storytold)" -ForegroundColor Cyan
+    Write-Host "    [3]  Instalar Driver Booster - 5FE72-E7316-160EB-F0A4D" -ForegroundColor White
+    Write-Host "    [15] Suite ArtCraft (17 Apps Open Source - storytold)" -ForegroundColor White
     Write-Host ""
     Write-Host "    --- 2. PERFIS PREDEFINIDOS ---" -ForegroundColor Magenta
     Write-Host "    [4]  Perfil Basico / Home" -ForegroundColor White
@@ -765,6 +765,28 @@ function Show-ProgramSelectionMenu {
     Write-Host "  $MenuTitle  -  Marque por numero, lista (1,5,9) ou faixa (1-4)" -ForegroundColor Cyan
     Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
 
+    $checkMark = [char]0x2714
+
+    function Write-CatalogCell {
+        param([PSCustomObject]$Item, [bool]$TrailingNewline)
+        $isSel  = $Selected.Contains($Item.Id)
+        $isInst = $InstalledMap -and $InstalledMap[$Item.Id]
+        $box    = if ($isSel) { "[X]" } elseif ($isInst) { "[$checkMark]" } else { "[ ]" }
+        $color  = if ($isSel) { "Green" } elseif ($isInst) { "Gray" } else { "White" }
+        $idStr  = $Item.Id.ToString().PadLeft(2)
+        $label  = $Item.Name
+        if ($label.Length -gt 28) { $label = $label.Substring(0,28) }
+        $nameCol = $label.PadRight(29)
+
+        Write-Host "    $box "  -NoNewline -ForegroundColor $color
+        Write-Host "($idStr)" -NoNewline -ForegroundColor DarkGray
+        if ($TrailingNewline) {
+            Write-Host " $nameCol" -ForegroundColor $color
+        } else {
+            Write-Host " $nameCol" -NoNewline -ForegroundColor $color
+        }
+    }
+
     $grouped = $Catalog | Group-Object Category
     foreach ($group in $grouped) {
         $catName = " $($(([string]$group.Name).Trim())) "
@@ -780,42 +802,15 @@ function Show-ProgramSelectionMenu {
             $left  = $items[$i]
             $right = if (($i + 1) -lt $items.Count) { $items[$i+1] } else { $null }
 
-            # --- COLUNA ESQUERDA ---
-            $isSelL  = $Selected.Contains($left.Id)
-            $isInstL = $InstalledMap -and $InstalledMap[$left.Id]
-            $boxL    = if ($isSelL) { "[X]" } elseif ($isInstL) { "[+]" } else { "[ ]" }
-            $colorL  = if ($isSelL) { "Green" } elseif ($isInstL) { "DarkCyan" } else { "White" }
-            $idL     = $left.Id.ToString().PadLeft(2)
-            $labelL  = if ($isInstL) { "$($left.Name) *" } else { $left.Name }
-            if ($labelL.Length -gt 28) { $labelL = $labelL.Substring(0,28) }
-            $nameL   = $labelL.PadRight(29)
-
-            Write-Host "    $boxL " -NoNewline -ForegroundColor $colorL
-            Write-Host "($idL)"    -NoNewline -ForegroundColor DarkGray
-            Write-Host " $nameL"   -NoNewline -ForegroundColor $colorL
-
-            # --- COLUNA DIREITA ---
+            Write-CatalogCell -Item $left -TrailingNewline:($null -eq $right)
             if ($right) {
-                $isSelR  = $Selected.Contains($right.Id)
-                $isInstR = $InstalledMap -and $InstalledMap[$right.Id]
-                $boxR    = if ($isSelR) { "[X]" } elseif ($isInstR) { "[+]" } else { "[ ]" }
-                $colorR  = if ($isSelR) { "Green" } elseif ($isInstR) { "DarkCyan" } else { "White" }
-                $idR     = $right.Id.ToString().PadLeft(2)
-                $labelR  = if ($isInstR) { "$($right.Name) *" } else { $right.Name }
-                if ($labelR.Length -gt 28) { $labelR = $labelR.Substring(0,28) }
-                $nameR   = $labelR.PadRight(29)
-
-                Write-Host "    $boxR " -NoNewline -ForegroundColor $colorR
-                Write-Host "($idR)"    -NoNewline -ForegroundColor DarkGray
-                Write-Host " $nameR"   -ForegroundColor $colorR
-            } else {
-                Write-Host ""
+                Write-CatalogCell -Item $right -TrailingNewline:$true
             }
         }
     }
 
     Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
-    Write-Host "  Legenda: [+] * = Ja detectado no PC   |   [X] = Marcado para instalar" -ForegroundColor DarkGray
+    Write-Host "  Legenda: [$checkMark] = Ja instalado no PC   |   [X] = Marcado para instalar" -ForegroundColor DarkGray
 
     $selCount = $Selected.Count
     if ($selCount -gt 0) {
