@@ -369,5 +369,86 @@
         "FallbackMode":  "WebPage",
         "FallbackTarget":  "https://www.msi.com/Landing/afterburner/graphics-cards",
         "MatchPattern":  "MSI Afterburner"
+    },
+    {
+        "Id":  38,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "ArtCraft Launcher (Suite)",
+        "WingetId":  "storytold/craft-launcher",
+        "Source":  "github",
+        "FallbackMode":  "GitHubReleaseMsi",
+        "FallbackArgs":  "artcraft-launcher",
+        "FallbackTarget":  "https://github.com/storytold/craft-launcher/releases",
+        "MatchPattern":  "ArtCraft Launcher"
+    },
+    {
+        "Id":  39,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "PhotoCraft (Fotos)",
+        "WingetId":  "ArtCraft.PhotoCraft",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/storytold/photocraft/releases",
+        "MatchPattern":  "PhotoCraft"
+    },
+    {
+        "Id":  40,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "VectorCraft (Vetor)",
+        "WingetId":  "ArtCraft.VectorCraft",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/storytold/vectorcraft/releases",
+        "MatchPattern":  "VectorCraft"
+    },
+    {
+        "Id":  41,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "FilmCraft (Video)",
+        "WingetId":  "ArtCraft.FilmCraft",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/storytold/filmcraft/releases",
+        "MatchPattern":  "FilmCraft"
+    },
+    {
+        "Id":  42,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "PdfCraft (PDF)",
+        "WingetId":  "ArtCraft.PdfCraft",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/storytold/pdfcraft/releases",
+        "MatchPattern":  "PdfCraft"
+    },
+    {
+        "Id":  43,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "WordCraft (Texto)",
+        "WingetId":  "ArtCraft.WordCraft",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/storytold/wordcraft/releases",
+        "MatchPattern":  "WordCraft"
+    },
+    {
+        "Id":  44,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "GridCraft (Planilhas)",
+        "WingetId":  "ArtCraft.GridCraft",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/storytold/gridcraft/releases",
+        "MatchPattern":  "GridCraft"
+    },
+    {
+        "Id":  45,
+        "Category":  "DESIGN \u0026 CRIACAO (ARTCRAFT)",
+        "Name":  "CadCraft (CAD)",
+        "WingetId":  "ArtCraft.CadCraft",
+        "Source":  "winget",
+        "FallbackMode":  "WebPage",
+        "FallbackTarget":  "https://github.com/storytold/cadcraft/releases",
+        "MatchPattern":  "CadCraft"
     }
 ]

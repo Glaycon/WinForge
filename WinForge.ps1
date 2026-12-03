@@ -16,7 +16,7 @@ param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.0.0"
+$Script:WinForgeVersion = "v2.1.0"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -211,9 +211,10 @@ function Show-Menu {
     Show-Header
     Write-Host ""
     Write-Host "    --- 1. PROGRAMAS & DRIVERS ---" -ForegroundColor Magenta
-    Write-Host "    [1]  Programas Essenciais (Selecao multipla, Roblox, Apps)" -ForegroundColor White
+    Write-Host "    [1]  Programas Essenciais (Apps, Roblox, Suite ArtCraft)" -ForegroundColor White
     Write-Host "    [2]  Atualizar Drivers pelo Windows Update" -ForegroundColor White
     Write-Host "    [3]  Instalar Driver Booster" -ForegroundColor White
+    Write-Host "    [15] Suite ArtCraft (17 Apps Open Source - storytold)" -ForegroundColor Cyan
     Write-Host ""
     Write-Host "    --- 2. PERFIS PREDEFINIDOS ---" -ForegroundColor Magenta
     Write-Host "    [4]  Perfil Basico / Home" -ForegroundColor White
@@ -342,6 +343,8 @@ function Invoke-WingetWithProgress {
         $proc = Start-Process -FilePath "winget" -ArgumentList $argList `
             -RedirectStandardOutput $outFile -RedirectStandardError $errFile `
             -PassThru -WindowStyle Hidden -ErrorAction Stop
+        # Em PowerShell 5.1, acessar .Handle garante que .ExitCode seja preenchido apos WaitForExit()
+        $null = $proc.Handle
     } catch {
         return [PSCustomObject]@{ ExitCode = -1; Output = $_.Exception.Message }
     }
@@ -386,9 +389,60 @@ function Invoke-WingetWithProgress {
     if (Test-Path $outFile) { $combinedOut += (Get-Content $outFile -Raw -ErrorAction SilentlyContinue); Remove-Item $outFile -Force -ErrorAction SilentlyContinue }
     if (Test-Path $errFile) { $combinedOut += "`n" + (Get-Content $errFile -Raw -ErrorAction SilentlyContinue); Remove-Item $errFile -Force -ErrorAction SilentlyContinue }
 
+    $exitCode = if ($null -eq $proc.ExitCode) { -1 } else { [int]$proc.ExitCode }
+
     return [PSCustomObject]@{
-        ExitCode = $proc.ExitCode
+        ExitCode = $exitCode
         Output   = $combinedOut.Trim()
+    }
+}
+
+function Resolve-GitHubReleaseMsi {
+    param(
+        [string]$RepoSlug,
+        [string]$AssetPrefix
+    )
+    $latestUrl = "https://github.com/$RepoSlug/releases/latest"
+    $req = [System.Net.HttpWebRequest]::Create($latestUrl)
+    $req.AllowAutoRedirect = $false
+    $req.Timeout = 10000
+    $req.UserAgent = "WinForge/$($Script:WinForgeVersion)"
+    $resp = $req.GetResponse()
+    $loc = $resp.Headers["Location"]
+    $resp.Close()
+
+    if ($loc -match '/tag/v?([^/]+)$') {
+        $ver = $matches[1]
+        $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "windows-arm64.msi" } else { "windows-x64.msi" }
+        return "https://github.com/$RepoSlug/releases/download/v$ver/$AssetPrefix-$ver-$arch"
+    }
+    throw "Nao foi possivel resolver a versao mais recente de $RepoSlug"
+}
+
+function Install-FromDirectUrl {
+    param(
+        [string]$Url,
+        [string]$PackageName,
+        [string]$InstallerArgs = ""
+    )
+    if (-not (Test-Path $Script:LogDir)) { New-Item -ItemType Directory -Path $Script:LogDir -Force | Out-Null }
+    $ext = if ($Url -match '\.msi(\?|$)') { ".msi" } else { ".exe" }
+    $dlPath = Join-Path $Script:LogDir "dl_$([guid]::NewGuid().ToString('N').Substring(0,8))$ext"
+    try {
+        Write-Host "  [~] Baixando instalador oficial..." -ForegroundColor Cyan
+        Invoke-WebRequest -Uri $Url -OutFile $dlPath -UseBasicParsing -TimeoutSec 120 -ErrorAction Stop
+        Write-Host "  [~] Instalando $PackageName em modo silencioso..." -ForegroundColor Cyan
+        if ($ext -eq ".msi") {
+            $p = Start-Process msiexec.exe -ArgumentList "/i `"$dlPath`" /qn /norestart" -PassThru -WindowStyle Hidden -ErrorAction Stop
+        } else {
+            $p = Start-Process $dlPath -ArgumentList $InstallerArgs -PassThru -WindowStyle Hidden -ErrorAction Stop
+        }
+        $null = $p.Handle
+        $p.WaitForExit()
+        $code = if ($null -eq $p.ExitCode) { 0 } else { [int]$p.ExitCode }
+        return $code
+    } finally {
+        Remove-Item $dlPath -Force -ErrorAction SilentlyContinue
     }
 }
 
@@ -411,6 +465,33 @@ function Invoke-PackageInstall {
     Write-Host "  Programa : $PackageName" -ForegroundColor White
     Write-Host "  ID       : $PackageId ($Source)" -ForegroundColor DarkGray
 
+    # Instalacao direta via GitHub Release (ex: ArtCraft Launcher)
+    if ($Source -eq "github") {
+        try {
+            $prefix = if ($FallbackArgs) { $FallbackArgs } else { ($PackageId -split '/')[-1] }
+            $msiUrl = Resolve-GitHubReleaseMsi -RepoSlug $PackageId -AssetPrefix $prefix
+            $code = Install-FromDirectUrl -Url $msiUrl -PackageName $PackageName
+            if ($code -in @(0, 3010, 1641)) {
+                $msg = Get-WingetErrorMessage -ExitCode $code
+                Write-Host "  " -NoNewline
+                Write-Host ([char]0x2714) -NoNewline -ForegroundColor Green
+                Write-Host " [$fullBar] 100%  $msg" -ForegroundColor Green
+                Write-Host ""
+                Write-WinForgeLog "Sucesso (GitHub MSI): $PackageName -> $msiUrl" "OK"
+                return [PSCustomObject]@{ Name=$PackageName; Status="Success"; Message=$msg; FallbackTarget="" }
+            }
+            Write-WinForgeLog "Falha GitHub MSI ($PackageName): cod $code" "ERROR"
+        } catch {
+            Write-WinForgeLog "Falha GitHub MSI ($PackageName): $($_.Exception.Message)" "ERROR"
+        }
+        Write-Host "  " -NoNewline
+        Write-Host ([char]0x2718) -NoNewline -ForegroundColor Red
+        Write-Host " [$errBar]  Falha ao instalar via GitHub Releases." -ForegroundColor Red
+        if ($FallbackTarget) { Write-Host "  [DICA] Link oficial alternativo: $FallbackTarget" -ForegroundColor DarkYellow }
+        Write-Host ""
+        return [PSCustomObject]@{ Name=$PackageName; Status="Failed"; Message="Falha no download GitHub"; FallbackTarget=$FallbackTarget }
+    }
+
     if (-not (Ensure-WingetReady)) {
         Write-Host "  [ERRO] Winget indisponivel no sistema." -ForegroundColor Red
         return [PSCustomObject]@{ Name=$PackageName; Status="Failed"; Message="Winget indisponivel"; FallbackTarget=$FallbackTarget }
@@ -432,7 +513,7 @@ function Invoke-PackageInstall {
     if ($successCodes -contains $res.ExitCode) {
         $msg = Get-WingetErrorMessage -ExitCode $res.ExitCode
         Write-Host "  " -NoNewline
-        Write-Host [char]0x2714 -NoNewline -ForegroundColor Green
+        Write-Host ([char]0x2714) -NoNewline -ForegroundColor Green
         Write-Host " [" -NoNewline -ForegroundColor DarkGray
         Write-Host $fullBar -NoNewline -ForegroundColor Green
         Write-Host "] 100%  $msg" -ForegroundColor Green
@@ -447,17 +528,11 @@ function Invoke-PackageInstall {
     if ($FallbackMode -eq "DirectUrl" -and $FallbackTarget) {
         Write-Host "  [~] Winget falhou ($($res.ExitCode)). Tentando fallback oficial direto..." -ForegroundColor Yellow
         try {
-            $ext = if ($FallbackTarget -match '\.msi(\?|$)') { ".msi" } else { ".exe" }
-            $dlPath = Join-Path $Script:LogDir "fallback_$([guid]::NewGuid().ToString('N').Substring(0,6))$ext"
-            Invoke-WebRequest -Uri $FallbackTarget -OutFile $dlPath -UseBasicParsing -TimeoutSec 60 -ErrorAction Stop
-            if ($ext -eq ".msi") {
-                $p = Start-Process msiexec.exe -ArgumentList "/i `"$dlPath`" /qn /norestart" -Wait -PassThru -WindowStyle Hidden
-            } else {
-                $p = Start-Process $dlPath -ArgumentList $FallbackArgs -Wait -PassThru -WindowStyle Hidden
-            }
-            Remove-Item $dlPath -Force -ErrorAction SilentlyContinue
-            if ($p.ExitCode -eq 0 -or $p.ExitCode -eq 3010) {
-                Write-Host "  $([char]0x2714) [$fullBar] 100%  Instalado via fallback oficial!" -ForegroundColor Green
+            $code = Install-FromDirectUrl -Url $FallbackTarget -PackageName $PackageName -InstallerArgs $FallbackArgs
+            if ($code -in @(0, 3010, 1641)) {
+                Write-Host "  " -NoNewline
+                Write-Host ([char]0x2714) -NoNewline -ForegroundColor Green
+                Write-Host " [$fullBar] 100%  Instalado via fallback oficial!" -ForegroundColor Green
                 Write-Host ""
                 Write-WinForgeLog "Sucesso via fallback DirectUrl: $PackageName" "OK"
                 return [PSCustomObject]@{ Name=$PackageName; Status="Success"; Message="Instalado via fallback"; FallbackTarget="" }
@@ -471,7 +546,9 @@ function Invoke-PackageInstall {
             Write-Host "  [~] Tentando instalar via Chocolatey..." -ForegroundColor Yellow
             $p = Start-Process choco -ArgumentList "install $FallbackTarget -y --no-progress" -Wait -PassThru -WindowStyle Hidden -ErrorAction SilentlyContinue
             if ($p -and $p.ExitCode -eq 0) {
-                Write-Host "  $([char]0x2714) [$fullBar] 100%  Instalado via Chocolatey!" -ForegroundColor Green
+                Write-Host "  " -NoNewline
+                Write-Host ([char]0x2714) -NoNewline -ForegroundColor Green
+                Write-Host " [$fullBar] 100%  Instalado via Chocolatey!" -ForegroundColor Green
                 Write-Host ""
                 return [PSCustomObject]@{ Name=$PackageName; Status="Success"; Message="Instalado via Chocolatey"; FallbackTarget="" }
             }
@@ -480,7 +557,7 @@ function Invoke-PackageInstall {
 
     $reason = Get-WingetErrorMessage -ExitCode $res.ExitCode
     Write-Host "  " -NoNewline
-    Write-Host [char]0x2718 -NoNewline -ForegroundColor Red
+    Write-Host ([char]0x2718) -NoNewline -ForegroundColor Red
     Write-Host " [" -NoNewline -ForegroundColor DarkGray
     Write-Host $errBar -NoNewline -ForegroundColor Red
     Write-Host "]  Falha! $reason" -ForegroundColor Red
@@ -553,6 +630,45 @@ function Get-DefaultProgramCatalog {
         [PSCustomObject]@{ Id=35; Category="DIAGNOSTICO & MANUTENCAO";       Name="Revo Uninstaller";        WingetId="RevoUninstaller.RevoUninstaller"; Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.revouninstaller.com/revo-uninstaller-free-download/"; MatchPattern="Revo Uninstaller" }
         [PSCustomObject]@{ Id=36; Category="DIAGNOSTICO & MANUTENCAO";       Name="HWMonitor (Temps)";       WingetId="CPUID.HWMonitor";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.cpuid.com/softwares/hwmonitor.html"; MatchPattern="HWMonitor" }
         [PSCustomObject]@{ Id=37; Category="DIAGNOSTICO & MANUTENCAO";       Name="MSI Afterburner";         WingetId="Guru3D.Afterburner";              Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.msi.com/Landing/afterburner/graphics-cards"; MatchPattern="MSI Afterburner" }
+
+        # --- DESIGN & CRIACAO (SUITE ARTCRAFT) ---
+        [PSCustomObject]@{ Id=38; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="ArtCraft Launcher (Suite)"; WingetId="storytold/craft-launcher";    Source="github";  FallbackMode="GitHubReleaseMsi"; FallbackArgs="artcraft-launcher"; FallbackTarget="https://github.com/storytold/craft-launcher/releases"; MatchPattern="ArtCraft Launcher" }
+        [PSCustomObject]@{ Id=39; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="PhotoCraft (Fotos)";      WingetId="ArtCraft.PhotoCraft";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/photocraft/releases"; MatchPattern="PhotoCraft" }
+        [PSCustomObject]@{ Id=40; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="VectorCraft (Vetor)";     WingetId="ArtCraft.VectorCraft";          Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/vectorcraft/releases"; MatchPattern="VectorCraft" }
+        [PSCustomObject]@{ Id=41; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="FilmCraft (Video)";       WingetId="ArtCraft.FilmCraft";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/filmcraft/releases"; MatchPattern="FilmCraft" }
+        [PSCustomObject]@{ Id=42; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="PdfCraft (PDF)";          WingetId="ArtCraft.PdfCraft";             Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/pdfcraft/releases"; MatchPattern="PdfCraft" }
+        [PSCustomObject]@{ Id=43; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="WordCraft (Texto)";       WingetId="ArtCraft.WordCraft";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/wordcraft/releases"; MatchPattern="WordCraft" }
+        [PSCustomObject]@{ Id=44; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="GridCraft (Planilhas)";   WingetId="ArtCraft.GridCraft";            Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/gridcraft/releases"; MatchPattern="GridCraft" }
+        [PSCustomObject]@{ Id=45; Category="DESIGN & CRIACAO (ARTCRAFT)";    Name="CadCraft (CAD)";          WingetId="ArtCraft.CadCraft";             Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/cadcraft/releases"; MatchPattern="CadCraft" }
+    )
+}
+
+function Get-ArtCraftCatalog {
+    return @(
+        # --- LAUNCHER & ENGINE ---
+        [PSCustomObject]@{ Id=1;  Category="LAUNCHER & ENGINE";              Name="ArtCraft Launcher";       WingetId="storytold/craft-launcher";      Source="github"; FallbackMode="GitHubReleaseMsi"; FallbackArgs="artcraft-launcher"; FallbackTarget="https://github.com/storytold/craft-launcher/releases"; MatchPattern="ArtCraft Launcher" }
+        [PSCustomObject]@{ Id=2;  Category="LAUNCHER & ENGINE";              Name="ArtCraft (Engine)";       WingetId="ArtCraft.ArtCraft";             Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/artcraft/releases"; MatchPattern="^ArtCraft$" }
+        [PSCustomObject]@{ Id=3;  Category="LAUNCHER & ENGINE";              Name="Craft Anything";          WingetId="ArtCraft.CraftAnything";        Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/craft-anything/releases"; MatchPattern="Craft Anything" }
+
+        # --- IMAGEM, DESIGN & 3D ---
+        [PSCustomObject]@{ Id=4;  Category="IMAGEM, DESIGN & 3D";            Name="PhotoCraft (Fotos)";      WingetId="ArtCraft.PhotoCraft";           Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/photocraft/releases"; MatchPattern="PhotoCraft" }
+        [PSCustomObject]@{ Id=5;  Category="IMAGEM, DESIGN & 3D";            Name="LightCraft (RAW/Foto)";   WingetId="ArtCraft.LightCraft";           Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/lightcraft/releases"; MatchPattern="LightCraft" }
+        [PSCustomObject]@{ Id=6;  Category="IMAGEM, DESIGN & 3D";            Name="VectorCraft (Vetor)";     WingetId="ArtCraft.VectorCraft";          Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/vectorcraft/releases"; MatchPattern="VectorCraft" }
+        [PSCustomObject]@{ Id=7;  Category="IMAGEM, DESIGN & 3D";            Name="DesignCraft (Layout)";    WingetId="ArtCraft.DesignCraft";          Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/designcraft/releases"; MatchPattern="DesignCraft" }
+        [PSCustomObject]@{ Id=8;  Category="IMAGEM, DESIGN & 3D";            Name="CadCraft (CAD 2D/3D)";    WingetId="ArtCraft.CadCraft";             Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/cadcraft/releases"; MatchPattern="CadCraft" }
+        [PSCustomObject]@{ Id=9;  Category="IMAGEM, DESIGN & 3D";            Name="MaterialCraft (Nodes)";   WingetId="ArtCraft.MaterialCraft";        Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/materialcraft/releases"; MatchPattern="MaterialCraft" }
+        [PSCustomObject]@{ Id=10; Category="IMAGEM, DESIGN & 3D";            Name="TextureCraft (3D Paint)"; WingetId="ArtCraft.TextureCraft";         Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/texturecraft/releases"; MatchPattern="TextureCraft" }
+
+        # --- VIDEO & AUDIO ---
+        [PSCustomObject]@{ Id=11; Category="VIDEO & AUDIO";                  Name="FilmCraft (Video)";       WingetId="ArtCraft.FilmCraft";            Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/filmcraft/releases"; MatchPattern="FilmCraft" }
+        [PSCustomObject]@{ Id=12; Category="VIDEO & AUDIO";                  Name="EffectCraft (Motion)";    WingetId="ArtCraft.EffectCraft";          Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/effectcraft/releases"; MatchPattern="EffectCraft" }
+        [PSCustomObject]@{ Id=13; Category="VIDEO & AUDIO";                  Name="SoundCraft (DAW/Audio)";  WingetId="ArtCraft.SoundCraft";           Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/soundcraft/releases"; MatchPattern="SoundCraft" }
+
+        # --- ESCRITORIO & PDF ---
+        [PSCustomObject]@{ Id=14; Category="ESCRITORIO & PDF";               Name="PdfCraft (PDF)";          WingetId="ArtCraft.PdfCraft";             Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/pdfcraft/releases"; MatchPattern="PdfCraft" }
+        [PSCustomObject]@{ Id=15; Category="ESCRITORIO & PDF";               Name="WordCraft (Texto)";       WingetId="ArtCraft.WordCraft";            Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/wordcraft/releases"; MatchPattern="WordCraft" }
+        [PSCustomObject]@{ Id=16; Category="ESCRITORIO & PDF";               Name="GridCraft (Planilhas)";   WingetId="ArtCraft.GridCraft";            Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/gridcraft/releases"; MatchPattern="GridCraft" }
+        [PSCustomObject]@{ Id=17; Category="ESCRITORIO & PDF";               Name="DeckCraft (Slides)";      WingetId="ArtCraft.DeckCraft";            Source="winget"; FallbackMode="WebPage"; FallbackTarget="https://github.com/storytold/deckcraft/releases"; MatchPattern="DeckCraft" }
     )
 }
 
@@ -638,16 +754,18 @@ function Get-CatalogInstalledMap {
 
 function Show-ProgramSelectionMenu {
     param(
+        [string]$MenuTitle = "PROGRAMAS ESSENCIAIS",
+        [array]$Catalog,
         [System.Collections.Generic.HashSet[int]]$Selected,
         [hashtable]$InstalledMap
     )
 
     Show-Header
     Write-Host ""
-    Write-Host "  PROGRAMAS ESSENCIAIS  -  Marque por numero, lista (1,5,9) ou faixa (1-4)" -ForegroundColor Cyan
+    Write-Host "  $MenuTitle  -  Marque por numero, lista (1,5,9) ou faixa (1-4)" -ForegroundColor Cyan
     Write-Host "  ==========================================================================================" -ForegroundColor DarkGray
 
-    $grouped = $Script:ProgramCatalog | Group-Object Category
+    $grouped = $Catalog | Group-Object Category
     foreach ($group in $grouped) {
         $catName = " $($(([string]$group.Name).Trim())) "
         $padLen  = [math]::Max(0, 88 - $catName.Length - 2)
@@ -724,23 +842,28 @@ function Show-ProgramSelectionMenu {
 }
 
 # ============================================================
-#  OPCAO [1] - PROGRAMAS ESSENCIAIS (menu interativo)
+#  SELETOR REUTILIZAVEL DE CATALOGO (Opcoes [1] e [15])
 # ============================================================
-function Install-EssentialPrograms {
-    $Script:ProgramCatalog = Load-ProgramCatalog
+function Start-CatalogSelectionMenu {
+    param(
+        [string]$MenuTitle,
+        [array]$Catalog,
+        [string]$PresetPath
+    )
+
     $selected     = [System.Collections.Generic.HashSet[int]]::new()
-    $installedMap = Get-CatalogInstalledMap -Catalog $Script:ProgramCatalog
-    $validIds     = @($Script:ProgramCatalog | ForEach-Object { $_.Id })
+    $installedMap = Get-CatalogInstalledMap -Catalog $Catalog
+    $validIds     = @($Catalog | ForEach-Object { $_.Id })
 
     while ($true) {
-        Show-ProgramSelectionMenu -Selected $selected -InstalledMap $installedMap
+        Show-ProgramSelectionMenu -MenuTitle $MenuTitle -Catalog $Catalog -Selected $selected -InstalledMap $installedMap
         $choice = (Read-Host "  Opcao (ex: 1,9,28 ou 1-4)").Trim().ToUpper()
 
         switch ($choice) {
             "0" { return }
 
             "A" {
-                foreach ($p in $Script:ProgramCatalog) { $null = $selected.Add($p.Id) }
+                foreach ($p in $Catalog) { $null = $selected.Add($p.Id) }
             }
 
             "D" {
@@ -754,10 +877,10 @@ function Install-EssentialPrograms {
                     continue
                 }
                 try {
-                    $dir = Split-Path $Script:PresetPath -Parent
+                    $dir = Split-Path $PresetPath -Parent
                     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-                    @($selected) | ConvertTo-Json | Set-Content -Path $Script:PresetPath -Encoding UTF8
-                    Write-Host "  [OK] Preset salvo em: $Script:PresetPath" -ForegroundColor Green
+                    @($selected) | ConvertTo-Json | Set-Content -Path $PresetPath -Encoding UTF8
+                    Write-Host "  [OK] Preset salvo em: $PresetPath" -ForegroundColor Green
                 } catch {
                     Write-Host "  [ERRO] Falha ao salvar preset: $($_.Exception.Message)" -ForegroundColor Red
                 }
@@ -765,13 +888,13 @@ function Install-EssentialPrograms {
             }
 
             "C" {
-                if (-not (Test-Path $Script:PresetPath)) {
-                    Write-Host "  [!] Nenhum preset salvo encontrado em $Script:PresetPath" -ForegroundColor DarkYellow
+                if (-not (Test-Path $PresetPath)) {
+                    Write-Host "  [!] Nenhum preset salvo encontrado em $PresetPath" -ForegroundColor DarkYellow
                     Start-Sleep -Seconds 2
                     continue
                 }
                 try {
-                    $ids = Get-Content $Script:PresetPath -Raw | ConvertFrom-Json
+                    $ids = Get-Content $PresetPath -Raw | ConvertFrom-Json
                     $selected.Clear()
                     foreach ($id in $ids) {
                         if ($validIds -contains [int]$id) { $null = $selected.Add([int]$id) }
@@ -796,7 +919,7 @@ function Install-EssentialPrograms {
                 Write-Host "  ----------------------------------------------------------------------" -ForegroundColor DarkGray
                 Write-Host ""
 
-                $toInstall = @($Script:ProgramCatalog | Where-Object { $selected.Contains($_.Id) })
+                $toInstall = @($Catalog | Where-Object { $selected.Contains($_.Id) })
                 $total     = $toInstall.Count
                 $current   = 0
                 $results   = @()
@@ -832,7 +955,7 @@ function Install-EssentialPrograms {
                     }
                 }
 
-                $installedMap = Get-CatalogInstalledMap -Catalog $Script:ProgramCatalog
+                $installedMap = Get-CatalogInstalledMap -Catalog $Catalog
                 Write-Host ""
                 Write-Host "  Pressione qualquer tecla para voltar a selecao..." -ForegroundColor DarkGray
                 $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
@@ -855,6 +978,17 @@ function Install-EssentialPrograms {
             }
         }
     }
+}
+
+function Install-EssentialPrograms {
+    $Script:ProgramCatalog = Load-ProgramCatalog
+    Start-CatalogSelectionMenu -MenuTitle "PROGRAMAS ESSENCIAIS" -Catalog $Script:ProgramCatalog -PresetPath $Script:PresetPath
+}
+
+function Install-ArtCraftSuite {
+    $artCraftCatalog = Get-ArtCraftCatalog
+    $artPreset = Join-Path (Split-Path $Script:PresetPath -Parent) "artcraft-preset.json"
+    Start-CatalogSelectionMenu -MenuTitle "SUITE ARTCRAFT (OPEN SOURCE)" -Catalog $artCraftCatalog -PresetPath $artPreset
 }
 
 # ============================================================
@@ -899,8 +1033,16 @@ function Update-DriversWindowsUpdate {
 # ============================================================
 function Install-DriverBooster {
     Show-Section "INSTALAR DRIVER BOOSTER"
-    $null = Invoke-PackageInstall -PackageId "IObit.DriverBooster" -PackageName "Driver Booster (IObit)" `
+    $res = Invoke-PackageInstall -PackageId "IObit.DriverBooster" -PackageName "Driver Booster (IObit)" `
         -FallbackMode "WebPage" -FallbackTarget "https://www.iobit.com/en/driver-booster.php"
+
+    if ($res.Status -ne "Failed") {
+        # O instalador da IObit abre o app automaticamente ao concluir; fecha em segundo plano
+        Start-Sleep -Seconds 2
+        Get-Process -Name "DriverBooster", "AutoUpdate", "PubMonitor" -ErrorAction SilentlyContinue |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+        Write-Host "  [INFO] Execucao automatica em segundo plano suprimida." -ForegroundColor DarkGray
+    }
 }
 
 # ============================================================
@@ -1576,6 +1718,7 @@ function Uninstall-AnyProgram {
                     ) -PassThru -WindowStyle Hidden -ErrorAction SilentlyContinue
 
                     if ($wingetProc) {
+                        $null = $wingetProc.Handle
                         $wingetProc.WaitForExit()
                         $uninstallOk = ($wingetProc.ExitCode -eq 0)
                         if ($uninstallOk) { Write-Host "  [OK] Removido via Winget." -ForegroundColor Green }
@@ -1802,6 +1945,7 @@ function Start-MainMenu {
             "12" { Create-DesktopShortcut;       Pause-AndReturn }
             "13" { Update-AllPrograms;           Pause-AndReturn }
             "14" { Invoke-PostFormatCleanup;     Pause-AndReturn }
+            "15" { Install-ArtCraftSuite }
             "U"  { Update-WinForgeSelf;          Pause-AndReturn }
             "88" { Open-GitHub;                  Pause-AndReturn }
             "0"  {

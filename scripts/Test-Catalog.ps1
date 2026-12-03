@@ -34,6 +34,7 @@ Write-Host ""
 Write-Host "=== 2. Carregando Catalogo e Verificando Sincronizacao ===" -ForegroundColor Cyan
 . (Join-Path $repoRoot "WinForge.ps1") -TestMode
 $embedded = @(Get-DefaultProgramCatalog)
+$artCraft = @(Get-ArtCraftCatalog)
 $jsonPath = Join-Path $repoRoot "catalog.json"
 
 if (-not (Test-Path $jsonPath)) {
@@ -41,12 +42,12 @@ if (-not (Test-Path $jsonPath)) {
     exit 1
 }
 
-$jsonCatalog = Get-Content $jsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
+$jsonCatalog = (Get-Content $jsonPath -Raw -Encoding UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json
 if ($embedded.Count -ne $jsonCatalog.Count) {
     Write-Host "[FAIL] Dessincronizacao: WinForge.ps1 tem $($embedded.Count) itens e catalog.json tem $($jsonCatalog.Count)." -ForegroundColor Red
     exit 1
 }
-Write-Host "[OK] Catalogo sincronizado ($($embedded.Count) programas)." -ForegroundColor Green
+Write-Host "[OK] Catalogo sincronizado ($($embedded.Count) essenciais + $($artCraft.Count) ArtCraft)." -ForegroundColor Green
 
 # Inclui pacotes extras dos perfis e Driver Booster que nao estao no catalogo principal
 $extraPackages = @(
@@ -61,14 +62,41 @@ $extraPackages = @(
     [PSCustomObject]@{ Name="PowerShell 7";              WingetId="Microsoft.PowerShell";      Source="winget"; FallbackTarget="" }
 )
 
-$allToTest = @($embedded) + @($extraPackages)
+$allToTest = @($embedded) + @($artCraft) + @($extraPackages)
+$seenKeys = [System.Collections.Generic.HashSet[string]]::new()
+$uniqueToTest = foreach ($item in $allToTest) {
+    $key = "$($item.Source)::$($item.WingetId)"
+    if ($seenKeys.Add($key)) { $item }
+}
 $missingIds = @()
 $brokenUrls = @()
 
 Write-Host ""
-Write-Host "=== 3. Validando $($allToTest.Count) Pacotes no Winget ===" -ForegroundColor Cyan
+Write-Host "=== 3. Validando $($uniqueToTest.Count) Pacotes Unicos (Winget + GitHub Releases) ===" -ForegroundColor Cyan
 
-foreach ($pkg in $allToTest) {
+foreach ($pkg in $uniqueToTest) {
+    if ($pkg.Source -eq "github") {
+        try {
+            $prefix = if ($pkg.FallbackArgs) { $pkg.FallbackArgs } else { ($pkg.WingetId -split '/')[-1] }
+            $msiUrl = Resolve-GitHubReleaseMsi -RepoSlug $pkg.WingetId -AssetPrefix $prefix
+            if (-not $SkipHttpCheck) {
+                $req = [System.Net.HttpWebRequest]::Create($msiUrl)
+                $req.Method = "HEAD"
+                $req.Timeout = 8000
+                $resp = $req.GetResponse()
+                $code = [int]$resp.StatusCode
+                $resp.Close()
+                Write-Host "[OK] $($pkg.WingetId) -> GitHub MSI (HTTP $code)" -ForegroundColor Green
+            } else {
+                Write-Host "[OK] $($pkg.WingetId) -> $msiUrl" -ForegroundColor Green
+            }
+        } catch {
+            Write-Host "[FAIL] $($pkg.WingetId) -> $($_.Exception.Message)" -ForegroundColor Red
+            $missingIds += $pkg
+        }
+        continue
+    }
+
     $wgArgs = @("show", "--id", $pkg.WingetId, "--exact", "--accept-source-agreements")
     if ($pkg.Source) { $wgArgs += @("--source", $pkg.Source) }
 
