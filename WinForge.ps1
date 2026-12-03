@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.2.0
+    2.2.1
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.2.0"
+$Script:WinForgeVersion = "v2.2.1"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -748,16 +748,21 @@ function Get-ArtCraftCatalog {
 }
 
 function Load-ProgramCatalog {
-    # Tenta buscar o catalogo remoto atualizado (timeout curto para nao travar offline)
+    $embedded = Get-DefaultProgramCatalog
+    $localVer = [version]($Script:WinForgeVersion.TrimStart('v'))
+    # So sobrescreve o catalogo embutido se o catalog.json remoto tiver versao estritamente mais nova
     try {
-        $resp = Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/catalog.json?t=$(Get-Date -Format 'yyyyMMddHH')" `
+        $resp = Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/catalog.json?t=$(Get-Date -Format 'yyyyMMddHHmm')" `
             -UseBasicParsing -TimeoutSec 3 -ErrorAction Stop
         $parsed = $resp.Content.TrimStart([char]0xFEFF) | ConvertFrom-Json
-        if ($parsed -is [System.Array] -and $parsed.Count -ge 10) {
-            return $parsed
+        if ($parsed -and $parsed.Version -and $parsed.Items) {
+            $remoteVer = [version](([string]$parsed.Version).TrimStart('v'))
+            if ($remoteVer -gt $localVer -and $parsed.Items.Count -ge 10) {
+                return @($parsed.Items)
+            }
         }
     } catch { }
-    return (Get-DefaultProgramCatalog)
+    return $embedded
 }
 
 $Script:ProgramCatalog = Get-DefaultProgramCatalog

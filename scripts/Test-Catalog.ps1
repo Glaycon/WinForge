@@ -42,7 +42,8 @@ if (-not (Test-Path $jsonPath)) {
     exit 1
 }
 
-$jsonCatalog = (Get-Content $jsonPath -Raw -Encoding UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json
+$jsonObj = (Get-Content $jsonPath -Raw -Encoding UTF8).TrimStart([char]0xFEFF) | ConvertFrom-Json
+$jsonCatalog = if ($jsonObj -is [System.Array]) { $jsonObj } else { @($jsonObj.Items) }
 if ($embedded.Count -ne $jsonCatalog.Count) {
     Write-Host "[FAIL] Dessincronizacao: WinForge.ps1 tem $($embedded.Count) itens e catalog.json tem $($jsonCatalog.Count)." -ForegroundColor Red
     exit 1
