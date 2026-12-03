@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.2.1
+    2.2.2
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.2.1"
+$Script:WinForgeVersion = "v2.2.2"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -856,7 +856,7 @@ function Show-ProgramSelectionMenu {
         $isSel  = $Selected.Contains($Item.Id)
         $isInst = $InstalledMap -and $InstalledMap[$Item.Id]
         $box    = if ($isSel) { "[X]" } elseif ($isInst) { "[$installedSquare]" } else { "[ ]" }
-        $color  = if ($isSel) { "Green" } elseif ($isInst) { "DarkGreen" } else { "White" }
+        $color  = if ($isSel) { "DarkYellow" } elseif ($isInst) { "DarkGreen" } else { "White" }
         $idStr  = $Item.Id.ToString().PadLeft(2)
         $label  = $Item.Name
         if ($label.Length -gt 32) { $label = $label.Substring(0,32) }
@@ -903,7 +903,7 @@ function Show-ProgramSelectionMenu {
     Write-Host "  Legenda: " -NoNewline -ForegroundColor DarkGray
     Write-Host "[$installedSquare] = Ja instalado no PC" -NoNewline -ForegroundColor DarkGreen
     Write-Host "   |   " -NoNewline -ForegroundColor DarkGray
-    Write-Host "[X] = Marcado para instalar" -ForegroundColor Green
+    Write-Host "[X] = Marcado para instalar" -ForegroundColor DarkYellow
 
     $selCount = $Selected.Count
     if ($selCount -gt 0) {
