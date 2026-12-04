@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.2.3
+    2.2.4
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.2.3"
+$Script:WinForgeVersion = "v2.2.4"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -312,7 +312,8 @@ function Invoke-WingetWithProgress {
     param(
         [string]$PackageId,
         [string]$PackageName,
-        [string]$Source = "winget"
+        [string]$Source = "winget",
+        [switch]$Force
     )
 
     $barLen  = 30
@@ -338,6 +339,9 @@ function Invoke-WingetWithProgress {
     )
     if ($Source) {
         $argList += @("--source", $Source)
+    }
+    if ($Force) {
+        $argList += "--force"
     }
 
     try {
@@ -464,7 +468,8 @@ function Invoke-PackageInstall {
         [string]$Source = "winget",
         [string]$FallbackMode = "None",
         [string]$FallbackTarget = "",
-        [string]$FallbackArgs = ""
+        [string]$FallbackArgs = "",
+        [switch]$Force
     )
 
     $barLen  = 30
@@ -534,7 +539,7 @@ function Invoke-PackageInstall {
     }
 
     # Tentativa 1 via Winget
-    $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source
+    $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source -Force:$Force
     $successCodes = @(0, -1978335189, 3010, 1641)
 
     # Auto-cura: se falhou e ainda nao atualizamos as fontes do Winget nesta sessao, atualiza e tenta novamente
@@ -543,7 +548,7 @@ function Invoke-PackageInstall {
         Write-WinForgeLog "Executando winget source update apos falha de $PackageId (cod $($res.ExitCode))" "WARN"
         $null = Start-Process winget -ArgumentList "source update --disable-interactivity" -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
         $Script:WingetUpdated = $true
-        $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source
+        $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source -Force:$Force
     }
 
     if ($successCodes -contains $res.ExitCode) {
@@ -1145,16 +1150,47 @@ function Update-DriversWindowsUpdate {
 # ============================================================
 function Install-DriverBooster {
     Show-Section "INSTALAR DRIVER BOOSTER"
-    $res = Invoke-PackageInstall -PackageId "IObit.DriverBooster" -PackageName "Driver Booster (IObit)" `
-        -FallbackMode "WebPage" -FallbackTarget "https://www.iobit.com/en/driver-booster.php"
 
-    if ($res.Status -ne "Failed") {
-        # O instalador da IObit abre o app automaticamente ao concluir; fecha em segundo plano
-        Start-Sleep -Seconds 2
-        Get-Process -Name "DriverBooster", "AutoUpdate", "PubMonitor" -ErrorAction SilentlyContinue |
-            Stop-Process -Force -ErrorAction SilentlyContinue
-        Write-Host "  [INFO] Execucao automatica em segundo plano suprimida." -ForegroundColor DarkGray
+    function Find-DriverBoosterExe {
+        $dirs = @("${env:ProgramFiles(x86)}\IObit\Driver Booster", "$env:ProgramFiles\IObit\Driver Booster") |
+            Where-Object { $_ -and (Test-Path $_) }
+        if (-not $dirs) { return $null }
+        return (Get-ChildItem -Path $dirs -Recurse -Filter "DriverBooster.exe" -ErrorAction SilentlyContinue | Select-Object -First 1)
     }
+
+    $needsForce = ($null -eq (Find-DriverBoosterExe))
+    if ($needsForce) {
+        Write-Host "  [INFO] Executavel nao detectado no disco; garantindo instalacao completa..." -ForegroundColor DarkGray
+    }
+
+    $null = Invoke-PackageInstall -PackageId "IObit.DriverBooster" -PackageName "Driver Booster (IObit)" `
+        -FallbackMode "DirectUrl" -FallbackTarget "https://cdn.iobit.com/dl/driver_booster_setup.exe" `
+        -FallbackArgs "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Force:$needsForce
+
+    # Se o Winget retornou "Ja instalado" mas o .exe ainda nao existe no disco (registro orfao), instala direto via CDN oficial
+    if (-not (Find-DriverBoosterExe)) {
+        Write-Host "  [~] Registro antigo impediu o Winget; executando instalador oficial direto..." -ForegroundColor Yellow
+        try {
+            $code = Install-FromDirectUrl -Url "https://cdn.iobit.com/dl/driver_booster_setup.exe" `
+                -PackageName "Driver Booster (IObit)" -InstallerArgs "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-"
+            if ($code -in @(0, 3010, 1641)) {
+                Write-Host "  [OK] Driver Booster reinstalado diretamente pelo instalador oficial!" -ForegroundColor Green
+                Write-WinForgeLog "Driver Booster reinstalado via CDN direto (cod $code)" "OK"
+            } else {
+                Write-Host "  [ERRO] Instalador direto retornou codigo $code." -ForegroundColor Red
+                Write-WinForgeLog "Driver Booster CDN direto retornou cod $code" "ERROR"
+            }
+        } catch {
+            Write-Host "  [ERRO] Falha no instalador direto: $($_.Exception.Message)" -ForegroundColor Red
+            Write-WinForgeLog "Driver Booster CDN direto falhou: $($_.Exception.Message)" "ERROR"
+        }
+    }
+
+    # O instalador da IObit abre o app automaticamente ao concluir; fecha em segundo plano
+    Start-Sleep -Seconds 2
+    Get-Process -Name "DriverBooster", "AutoUpdate", "PubMonitor" -ErrorAction SilentlyContinue |
+        Stop-Process -Force -ErrorAction SilentlyContinue
+    Write-Host "  [INFO] Execucao automatica em segundo plano suprimida." -ForegroundColor DarkGray
 }
 
 # ============================================================
