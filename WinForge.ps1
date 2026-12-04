@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.2.4
+    2.2.5
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.2.4"
+$Script:WinForgeVersion = "v2.2.5"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -313,7 +313,8 @@ function Invoke-WingetWithProgress {
         [string]$PackageId,
         [string]$PackageName,
         [string]$Source = "winget",
-        [switch]$Force
+        [switch]$Force,
+        [string[]]$SuppressProcesses = @()
     )
 
     $barLen  = 30
@@ -354,51 +355,80 @@ function Invoke-WingetWithProgress {
         return [PSCustomObject]@{ ExitCode = -1; Output = $_.Exception.Message }
     }
 
-    $pct      = 0
-    $spinIdx  = 0
-    $phaseIdx = 0
+    $pct         = 0
+    $spinIdx     = 0
+    $phaseIdx    = 0
+    $doneDetectedAt = $null
 
-    while (-not $proc.HasExited) {
-        $currentPhase = $phases[$phaseIdx]
-        if ($pct -ge $currentPhase.Limit -and $phaseIdx -lt ($phases.Count - 1)) {
-            $phaseIdx++
+    try {
+        while (-not $proc.HasExited) {
+            if ($SuppressProcesses.Count -gt 0) {
+                Get-Process -Name $SuppressProcesses -ErrorAction SilentlyContinue |
+                    Stop-Process -Force -ErrorAction SilentlyContinue
+            }
+
             $currentPhase = $phases[$phaseIdx]
+            if ($pct -ge $currentPhase.Limit -and $phaseIdx -lt ($phases.Count - 1)) {
+                $phaseIdx++
+                $currentPhase = $phases[$phaseIdx]
+            }
+
+            $step = Get-Random -Minimum 1 -Maximum 4
+            if ($pct -ge ($currentPhase.Limit - 5)) { $step = 1 }
+            $pct = [math]::Min($pct + $step, $currentPhase.Limit)
+
+            $filledCount = [math]::Round(($pct / 100) * $barLen)
+            $emptyCount  = $barLen - $filledCount
+            $barStr      = ([string]::new($filled, $filledCount)) + ([string]::new($empty, $emptyCount))
+            $barColor    = if ($pct -lt 40) { 'Cyan' } elseif ($pct -lt 75) { 'Yellow' } else { 'Green' }
+            $spin        = $spinner[$spinIdx % $spinner.Count]
+            $pctLabel    = "$pct%".PadLeft(4)
+
+            Write-Host "`r  $spin [" -NoNewline -ForegroundColor DarkGray
+            Write-Host $barStr      -NoNewline -ForegroundColor $barColor
+            Write-Host "] " -NoNewline -ForegroundColor DarkGray
+            Write-Host $pctLabel    -NoNewline -ForegroundColor White
+            Write-Host "  $($currentPhase.Msg)" -NoNewline -ForegroundColor DarkGray
+
+            # Evita travamento em 98% caso um processo filho segure o descritor apos o Winget concluir
+            if ($pct -ge 98 -and (Test-Path $outFile)) {
+                $curOut = Get-Content $outFile -Raw -ErrorAction SilentlyContinue
+                if ($curOut -match 'Instalado com|Successfully installed') {
+                    if (-not $doneDetectedAt) { $doneDetectedAt = Get-Date }
+                    elseif (((Get-Date) - $doneDetectedAt).TotalSeconds -ge 3) {
+                        break
+                    }
+                }
+            }
+
+            Start-Sleep -Milliseconds $currentPhase.Speed
+            $spinIdx++
         }
 
-        $step = Get-Random -Minimum 1 -Maximum 4
-        if ($pct -ge ($currentPhase.Limit - 5)) { $step = 1 }
-        $pct = [math]::Min($pct + $step, $currentPhase.Limit)
+        if (-not $proc.HasExited) {
+            $null = $proc.WaitForExit(2000)
+        }
+        $clearLine = " " * 84
+        Write-Host "`r$clearLine`r" -NoNewline
 
-        $filledCount = [math]::Round(($pct / 100) * $barLen)
-        $emptyCount  = $barLen - $filledCount
-        $barStr      = ([string]::new($filled, $filledCount)) + ([string]::new($empty, $emptyCount))
-        $barColor    = if ($pct -lt 40) { 'Cyan' } elseif ($pct -lt 75) { 'Yellow' } else { 'Green' }
-        $spin        = $spinner[$spinIdx % $spinner.Count]
-        $pctLabel    = "$pct%".PadLeft(4)
+        $combinedOut = ""
+        if (Test-Path $outFile) { $combinedOut += (Get-Content $outFile -Raw -ErrorAction SilentlyContinue) }
+        if (Test-Path $errFile) { $combinedOut += "`n" + (Get-Content $errFile -Raw -ErrorAction SilentlyContinue) }
 
-        Write-Host "`r  $spin [" -NoNewline -ForegroundColor DarkGray
-        Write-Host $barStr      -NoNewline -ForegroundColor $barColor
-        Write-Host "] " -NoNewline -ForegroundColor DarkGray
-        Write-Host $pctLabel    -NoNewline -ForegroundColor White
-        Write-Host "  $($currentPhase.Msg)" -NoNewline -ForegroundColor DarkGray
+        $exitCode = if ($proc.HasExited -and $null -ne $proc.ExitCode) {
+            [int]$proc.ExitCode
+        } elseif ($combinedOut -match 'Instalado com|Successfully installed') {
+            0
+        } else {
+            -1
+        }
 
-        Start-Sleep -Milliseconds $currentPhase.Speed
-        $spinIdx++
-    }
-
-    $proc.WaitForExit()
-    $clearLine = " " * 84
-    Write-Host "`r$clearLine`r" -NoNewline
-
-    $combinedOut = ""
-    if (Test-Path $outFile) { $combinedOut += (Get-Content $outFile -Raw -ErrorAction SilentlyContinue); Remove-Item $outFile -Force -ErrorAction SilentlyContinue }
-    if (Test-Path $errFile) { $combinedOut += "`n" + (Get-Content $errFile -Raw -ErrorAction SilentlyContinue); Remove-Item $errFile -Force -ErrorAction SilentlyContinue }
-
-    $exitCode = if ($null -eq $proc.ExitCode) { -1 } else { [int]$proc.ExitCode }
-
-    return [PSCustomObject]@{
-        ExitCode = $exitCode
-        Output   = $combinedOut.Trim()
+        return [PSCustomObject]@{
+            ExitCode = $exitCode
+            Output   = $combinedOut.Trim()
+        }
+    } finally {
+        Remove-Item $outFile, $errFile -Force -ErrorAction SilentlyContinue
     }
 }
 
@@ -428,7 +458,8 @@ function Install-FromDirectUrl {
     param(
         [string]$Url,
         [string]$PackageName,
-        [string]$InstallerArgs = ""
+        [string]$InstallerArgs = "",
+        [string[]]$SuppressProcesses = @()
     )
     if (-not (Test-Path $Script:LogDir)) { New-Item -ItemType Directory -Path $Script:LogDir -Force | Out-Null }
     $ext = if ($Url -match '\.msi(\?|$)') { ".msi" } else { ".exe" }
@@ -453,7 +484,13 @@ function Install-FromDirectUrl {
             $p = Start-Process $dlPath -ArgumentList $InstallerArgs -PassThru -WindowStyle Hidden -ErrorAction Stop
         }
         $null = $p.Handle
-        $p.WaitForExit()
+        while (-not $p.HasExited) {
+            if ($SuppressProcesses.Count -gt 0) {
+                Get-Process -Name $SuppressProcesses -ErrorAction SilentlyContinue |
+                    Stop-Process -Force -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Milliseconds 150
+        }
         $code = if ($null -eq $p.ExitCode) { 0 } else { [int]$p.ExitCode }
         return $code
     } finally {
@@ -469,7 +506,8 @@ function Invoke-PackageInstall {
         [string]$FallbackMode = "None",
         [string]$FallbackTarget = "",
         [string]$FallbackArgs = "",
-        [switch]$Force
+        [switch]$Force,
+        [string[]]$SuppressProcesses = @()
     )
 
     $barLen  = 30
@@ -539,7 +577,7 @@ function Invoke-PackageInstall {
     }
 
     # Tentativa 1 via Winget
-    $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source -Force:$Force
+    $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source -Force:$Force -SuppressProcesses $SuppressProcesses
     $successCodes = @(0, -1978335189, 3010, 1641)
 
     # Auto-cura: se falhou e ainda nao atualizamos as fontes do Winget nesta sessao, atualiza e tenta novamente
@@ -548,7 +586,7 @@ function Invoke-PackageInstall {
         Write-WinForgeLog "Executando winget source update apos falha de $PackageId (cod $($res.ExitCode))" "WARN"
         $null = Start-Process winget -ArgumentList "source update --disable-interactivity" -Wait -WindowStyle Hidden -ErrorAction SilentlyContinue
         $Script:WingetUpdated = $true
-        $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source -Force:$Force
+        $res = Invoke-WingetWithProgress -PackageId $PackageId -PackageName $PackageName -Source $Source -Force:$Force -SuppressProcesses $SuppressProcesses
     }
 
     if ($successCodes -contains $res.ExitCode) {
@@ -569,7 +607,7 @@ function Invoke-PackageInstall {
     if ($FallbackMode -eq "DirectUrl" -and $FallbackTarget) {
         Write-Host "  [~] Winget falhou ($($res.ExitCode)). Tentando fallback oficial direto..." -ForegroundColor Yellow
         try {
-            $code = Install-FromDirectUrl -Url $FallbackTarget -PackageName $PackageName -InstallerArgs $FallbackArgs
+            $code = Install-FromDirectUrl -Url $FallbackTarget -PackageName $PackageName -InstallerArgs $FallbackArgs -SuppressProcesses $SuppressProcesses
             if ($code -in @(0, 3010, 1641)) {
                 Write-Host "  " -NoNewline
                 Write-Host ([char]0x2714) -NoNewline -ForegroundColor Green
@@ -1151,6 +1189,8 @@ function Update-DriversWindowsUpdate {
 function Install-DriverBooster {
     Show-Section "INSTALAR DRIVER BOOSTER"
 
+    $suppressProcs = @("DriverBooster", "PubMonitor")
+
     function Find-DriverBoosterExe {
         $dirs = @("${env:ProgramFiles(x86)}\IObit\Driver Booster", "$env:ProgramFiles\IObit\Driver Booster") |
             Where-Object { $_ -and (Test-Path $_) }
@@ -1165,14 +1205,15 @@ function Install-DriverBooster {
 
     $null = Invoke-PackageInstall -PackageId "IObit.DriverBooster" -PackageName "Driver Booster (IObit)" `
         -FallbackMode "DirectUrl" -FallbackTarget "https://cdn.iobit.com/dl/driver_booster_setup.exe" `
-        -FallbackArgs "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Force:$needsForce
+        -FallbackArgs "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" -Force:$needsForce -SuppressProcesses $suppressProcs
 
     # Se o Winget retornou "Ja instalado" mas o .exe ainda nao existe no disco (registro orfao), instala direto via CDN oficial
     if (-not (Find-DriverBoosterExe)) {
         Write-Host "  [~] Registro antigo impediu o Winget; executando instalador oficial direto..." -ForegroundColor Yellow
         try {
             $code = Install-FromDirectUrl -Url "https://cdn.iobit.com/dl/driver_booster_setup.exe" `
-                -PackageName "Driver Booster (IObit)" -InstallerArgs "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-"
+                -PackageName "Driver Booster (IObit)" -InstallerArgs "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-" `
+                -SuppressProcesses $suppressProcs
             if ($code -in @(0, 3010, 1641)) {
                 Write-Host "  [OK] Driver Booster reinstalado diretamente pelo instalador oficial!" -ForegroundColor Green
                 Write-WinForgeLog "Driver Booster reinstalado via CDN direto (cod $code)" "OK"
@@ -1186,10 +1227,12 @@ function Install-DriverBooster {
         }
     }
 
-    # O instalador da IObit abre o app automaticamente ao concluir; fecha em segundo plano
-    Start-Sleep -Seconds 2
-    Get-Process -Name "DriverBooster", "AutoUpdate", "PubMonitor" -ErrorAction SilentlyContinue |
-        Stop-Process -Force -ErrorAction SilentlyContinue
+    # Garante supressao caso algum processo atrasado abra logo apos o termino do setup
+    for ($s = 0; $s -lt 4; $s++) {
+        Get-Process -Name $suppressProcs -ErrorAction SilentlyContinue |
+            Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep -Milliseconds 300
+    }
     Write-Host "  [INFO] Execucao automatica em segundo plano suprimida." -ForegroundColor DarkGray
 }
 
