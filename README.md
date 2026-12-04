@@ -33,7 +33,7 @@ irm bit.ly/winforge | iex
                                WINFORGE
                  Desenvolvido por Glaycon Oliveira
                     https://glaycon.github.io
-                               v2.2.6
+                               v2.2.7
 ======================================================================
 
   --- 1. PROGRAMAS & DRIVERS ---

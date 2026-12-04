@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.2.6
+    2.2.7
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.2.6"
+$Script:WinForgeVersion = "v2.2.7"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -90,20 +90,41 @@ function Test-Administrator {
 if (-not $TestMode -and -not (Test-Administrator)) {
     Write-Host ""
     Write-Host "  [AVISO] Este script precisa ser executado como Administrador!" -ForegroundColor Yellow
+    Write-Host "  Solicitando elevacao via UAC..." -ForegroundColor Cyan
+
+    $elevatePath = $null
     if ($Script:SelfPath -and (Test-Path $Script:SelfPath)) {
-        Write-Host "  Solicitando elevacao via UAC..." -ForegroundColor Cyan
+        $elevatePath = $Script:SelfPath
+    } else {
+        # Executado em memoria (irm | iex): salva copia em TEMP para poder elevar com -File
         try {
-            Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$($Script:SelfPath)`"" -Verb RunAs
-            exit 0
+            if (-not (Test-Path $Script:LogDir)) { New-Item -ItemType Directory -Path $Script:LogDir -Force | Out-Null }
+            $tempScript = Join-Path $Script:LogDir "WinForge.ps1"
+            Invoke-WebRequest -Uri "$($Script:RawBaseUrl)/WinForge.ps1?v=$(Get-Date -Format 'yyyyMMddHHmmss')" `
+                -OutFile $tempScript -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop
+            $elevatePath = $tempScript
         } catch {
-            Write-Host "  [ERRO] Elevacao cancelada pelo usuario." -ForegroundColor Red
+            Write-Host "  [ERRO] Nao foi possivel preparar a copia para elevacao: $($_.Exception.Message)" -ForegroundColor Red
+        }
+    }
+
+    if ($elevatePath) {
+        $psExe = (Get-Process -Id $PID).Path
+        if (-not $psExe) { $psExe = "powershell.exe" }
+        try {
+            Start-Process -FilePath $psExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$elevatePath`"" -Verb RunAs -ErrorAction Stop
+            Write-Host "  [OK] WinForge aberto em nova janela como Administrador!" -ForegroundColor Green
+            if ($Script:SelfPath) { exit 0 } else { return }
+        } catch {
+            Write-Host "  [ERRO] Elevacao cancelada pelo usuario ou bloqueada pelo UAC." -ForegroundColor Red
         }
     } else {
         Write-Host "  Clique com o botao direito no PowerShell e escolha 'Executar como administrador'." -ForegroundColor Yellow
     }
+
     Write-Host ""
     Read-Host "  Pressione ENTER para sair"
-    exit 1
+    if ($Script:SelfPath) { exit 1 } else { return }
 }
 
 # ============================================================

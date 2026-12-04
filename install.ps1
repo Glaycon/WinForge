@@ -77,9 +77,18 @@ if (-not $isAdmin) {
     Write-Host "  Solicitando permissoes de Administrador..." -ForegroundColor Yellow
     Start-Sleep -Seconds 1
 
-    # Re-executa o script baixado como administrador
-    Start-Process powershell.exe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`"" -Verb RunAs
-    exit 0
+    $psExe = (Get-Process -Id $PID).Path
+    if (-not $psExe) { $psExe = "powershell.exe" }
+
+    try {
+        Start-Process -FilePath $psExe -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ScriptPath`"" -Verb RunAs -ErrorAction Stop
+        Write-Host "  [OK] WinForge aberto em nova janela como Administrador!" -ForegroundColor Green
+        return
+    } catch {
+        Write-Host "  [ERRO] Elevacao cancelada ou bloqueada pelo UAC: $($_.Exception.Message)" -ForegroundColor Red
+        Read-Host "  Pressione ENTER para sair"
+        return
+    }
 }
 
 # Executa diretamente se ja for admin
