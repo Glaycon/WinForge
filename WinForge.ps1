@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.2.5
+    2.2.6
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.2.5"
+$Script:WinForgeVersion = "v2.2.6"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -690,7 +690,7 @@ function Get-DefaultProgramCatalog {
         [PSCustomObject]@{ Id=19; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Discord";                 WingetId="Discord.Discord";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://discord.com/download";            MatchPattern="Discord" }
         [PSCustomObject]@{ Id=20; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Zoom";                    WingetId="Zoom.Zoom";                       Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://zoom.us/download";                MatchPattern="Zoom" }
         [PSCustomObject]@{ Id=21; Category="COMUNICACAO & SUPORTE REMOTO";   Name="Microsoft Teams";         WingetId="Microsoft.Teams";                 Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.microsoft.com/microsoft-teams/download-app"; MatchPattern="Microsoft Teams" }
-        [PSCustomObject]@{ Id=22; Category="COMUNICACAO & SUPORTE REMOTO";   Name="AnyDesk (v9.0.17)";       WingetId="$($Script:RawBaseUrl)/assets/AnyDesk-9.0.17.exe"; Source="direct"; FallbackMode="WebPage"; FallbackTarget="https://anydesk.com/pt/downloads/windows"; FallbackArgs="--install `"$anyDeskDir`" --silent --start-with-win --create-desktop-icon --create-shortcuts"; MatchPattern="AnyDesk" }
+        [PSCustomObject]@{ Id=22; Category="COMUNICACAO & SUPORTE REMOTO";   Name="AnyDesk (v5.4.2)";        WingetId="$($Script:RawBaseUrl)/assets/AnyDesk-5.4.2.exe"; Source="direct"; FallbackMode="WebPage"; FallbackTarget="https://anydesk.com/pt/downloads/windows"; FallbackArgs="--install `"$anyDeskDir`" --silent --start-with-win --create-desktop-icon --create-shortcuts"; MatchPattern="AnyDesk" }
         [PSCustomObject]@{ Id=23; Category="COMUNICACAO & SUPORTE REMOTO";   Name="TeamViewer";              WingetId="TeamViewer.TeamViewer";           Source="winget";  FallbackMode="WebPage"; FallbackTarget="https://www.teamviewer.com/download/windows/"; MatchPattern="TeamViewer" }
 
         # --- JOGOS & LAUNCHERS ---
