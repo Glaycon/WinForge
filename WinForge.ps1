@@ -10,13 +10,13 @@
 .LINK
     https://glaycon.github.io
 .VERSION
-    2.2.2
+    2.2.3
 #>
 param(
     [switch]$TestMode
 )
 
-$Script:WinForgeVersion = "v2.2.2"
+$Script:WinForgeVersion = "v2.2.3"
 $Script:RepoOwner       = "Glaycon"
 $Script:RepoName        = "WinForge"
 $Script:RawBaseUrl      = "https://raw.githubusercontent.com/$($Script:RepoOwner)/$($Script:RepoName)/main"
@@ -214,6 +214,7 @@ function Show-Menu {
     Write-Host "    [1]  Todos os Programas (Apps, IA, Dev, Jogos, ArtCraft)" -ForegroundColor White
     Write-Host "    [2]  Atualizar Drivers pelo Windows Update" -ForegroundColor White
     Write-Host "    [3]  Instalar Driver Booster - 5FE72-E7316-160EB-F0A4D" -ForegroundColor White
+    Write-Host "    [16] Fix Driver Booster" -ForegroundColor White
     Write-Host "    [15] Suite ArtCraft (17 Apps Open Source - storytold)" -ForegroundColor White
     Write-Host ""
     Write-Host "    --- 2. PERFIS PREDEFINIDOS ---" -ForegroundColor Magenta
@@ -1157,6 +1158,32 @@ function Install-DriverBooster {
 }
 
 # ============================================================
+#  OPCAO [16] - FIX DRIVER BOOSTER
+# ============================================================
+function Invoke-FixDriverBooster {
+    <#
+    .SYNOPSIS
+        Remove o arquivo lang.dat do Driver Booster 14.1.0.
+    #>
+    Show-Section "FIX DRIVER BOOSTER"
+    $langFile = "C:\Program Files (x86)\IObit\Driver Booster\14.1.0\lang.dat"
+
+    if (Test-Path -LiteralPath $langFile) {
+        try {
+            Remove-Item -LiteralPath $langFile -Force -ErrorAction Stop
+            Write-Host "  [OK] Arquivo removido: $langFile" -ForegroundColor Green
+            Write-WinForgeLog "Fix Driver Booster: arquivo removido ($langFile)" "OK"
+        } catch {
+            Write-Host "  [ERRO] Falha ao remover o arquivo: $($_.Exception.Message)" -ForegroundColor Red
+            Write-WinForgeLog "Fix Driver Booster: falha ao remover ($langFile): $($_.Exception.Message)" "ERROR"
+        }
+    } else {
+        Write-Host "  [AVISO] Arquivo nao encontrado: $langFile" -ForegroundColor Yellow
+        Write-WinForgeLog "Fix Driver Booster: arquivo nao encontrado ($langFile)" "WARN"
+    }
+}
+
+# ============================================================
 #  OPCOES [4], [5], [6] - PERFIS PREDEFINIDOS
 # ============================================================
 function Install-ProfilePackages {
@@ -2057,6 +2084,7 @@ function Start-MainMenu {
             "13" { Update-AllPrograms;           Pause-AndReturn }
             "14" { Invoke-PostFormatCleanup;     Pause-AndReturn }
             "15" { Install-ArtCraftSuite }
+            "16" { Invoke-FixDriverBooster;      Pause-AndReturn }
             "U"  { Update-WinForgeSelf;          Pause-AndReturn }
             "88" { Open-GitHub;                  Pause-AndReturn }
             "0"  {
